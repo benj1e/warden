@@ -1,0 +1,28 @@
+
+[project]
+name = "warden"
+version = "0.1.0"
+description = "A security gateway for AI agent access to applications."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "cryptography>=51.0.1",
+    "fastapi[standard]>=0.168.1",
+    "psycopg[binary]>=3.3.10",
+    "pydantic-settings>=2.16.4",
+    "python-dotenv>=1.2.4",
+    "sqlalchemy>=2.1.10",
+    "uvicorn[standard]>=0.57.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
