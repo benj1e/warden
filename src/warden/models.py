@@ -17,6 +17,7 @@ from warden.database import Base
 
 class Agent(Base):
     """creates a table called agents with the following columns: id, name, description, status, created_at"""
+
     __tablename__ = "agents"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -30,6 +31,7 @@ class Agent(Base):
 
 class Credential(Base):
     """creates a table called credentials with the following columns: id, agent_id, provider, ciphertext, nonce, key_version, created_at"""
+
     __tablename__ = "credentials"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
