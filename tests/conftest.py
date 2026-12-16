@@ -1,16 +1,16 @@
-
 import pytest
-
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from warden.database import Base
+from warden.database import Base, get_db
+from warden.main import app
 from warden import models
 
 
 @pytest.fixture
-def db_session():
+def test_engine():
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -19,8 +19,27 @@ def db_session():
 
     Base.metadata.create_all(engine)
 
-    with Session(engine) as session:
-        yield session
+    yield engine
 
     Base.metadata.drop_all(engine)
     engine.dispose()
+
+
+@pytest.fixture
+def db_session(test_engine):
+    with Session(test_engine) as session:
+        yield session
+
+
+@pytest.fixture
+def client(test_engine):
+    def override_get_db():
+        with Session(test_engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+    app.dependency_overrides.clear()

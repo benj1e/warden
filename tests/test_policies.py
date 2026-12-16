@@ -24,10 +24,6 @@ def test_permission_grant_and_denial(db_session):
         "read",
     )
 
-    assert has_permission(
-        db_session, capability.id, "customers", "read"
-    )
+    assert has_permission(db_session, capability.id, "customers", "read")
 
-    assert not has_permission(
-        db_session, capability.id, "customers", "delete"
-    )
+    assert not has_permission(db_session, capability.id, "customers", "delete")
