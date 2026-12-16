@@ -1,6 +1,7 @@
 
 import type { Metadata } from "next";
 import { Instrument_Sans, IBM_Plex_Mono } from "next/font/google";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
 const instrumentSans = Instrument_Sans({
@@ -36,7 +37,7 @@ export default function RootLayout({
       className={`${instrumentSans.variable} ${ibmPlexMono.variable} dark`}
     >
       <body className="min-h-screen bg-background font-sans antialiased">
-        {children}
+        <TooltipProvider>{children}</TooltipProvider>
       </body>
     </html>
   );
