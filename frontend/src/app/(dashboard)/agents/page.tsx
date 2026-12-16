@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState, type FormEvent } from "react"
+import Link from "next/link"
 
 type Agent = {
   id: string
@@ -255,7 +256,12 @@ export default function AgentsPage() {
                 {agents.map((agent) => (
                   <tr key={agent.id} className="transition-colors hover:bg-muted/20">
                     <td className="px-5 py-4">
-                      <p className="font-medium">{agent.name}</p>
+                      <Link
+                        href={`/agents/${agent.id}`}
+                        className="font-medium transition-colors hover:text-primary"
+                        >
+                        {agent.name}
+                    </Link>
                       <p className="mt-1 max-w-sm truncate text-xs text-muted-foreground">
                         {agent.description || "No description"}
                       </p>

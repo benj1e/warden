@@ -1,13 +1,6 @@
-"use client";
-
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   Activity,
-  Bot,
-  KeyRound,
-  LayoutDashboard,
-  ScrollText,
   ShieldCheck,
 } from "lucide-react";
 
@@ -20,41 +13,18 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
 } from "@/components/ui/sidebar";
+import { SidebarNavItem } from "@/components/sidebar-nav-item";
 
 const navigation = [
-  {
-    title: "Overview",
-    url: "/",
-    icon: LayoutDashboard,
-  },
-  {
-    title: "Agents",
-    url: "/agents",
-    icon: Bot,
-  },
-  {
-    title: "Credentials",
-    url: "/credentials",
-    icon: KeyRound,
-  },
-  {
-    title: "Permissions",
-    url: "/permissions",
-    icon: ShieldCheck,
-  },
-  {
-    title: "Audit logs",
-    url: "/audit-logs",
-    icon: ScrollText,
-  },
-];
+  { title: "Overview", url: "/", icon: "overview" },
+  { title: "Agents", url: "/agents", icon: "agents" },
+  { title: "Credentials", url: "/credentials", icon: "credentials" },
+  { title: "Permissions", url: "/permissions", icon: "permissions" },
+  { title: "Audit logs", url: "/audit-logs", icon: "audit" },
+] as const;
 
 export function AppSidebar() {
-  const pathname = usePathname();
-
   return (
     <Sidebar>
       <SidebarHeader className="border-b border-sidebar-border px-5 py-5">
@@ -82,28 +52,14 @@ export function AppSidebar() {
 
           <SidebarGroupContent>
             <SidebarMenu>
-              {navigation.map((item) => {
-                const isActive =
-                  item.url === "/"
-                    ? pathname === "/"
-                    : pathname.startsWith(item.url);
-
-                return (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={isActive}
-                      tooltip={item.title}
-                      className="h-10 px-3"
-                    >
-                      <Link href={item.url}>
-                        <item.icon className="size-[18px]" />
-                        <span>{item.title}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                );
-              })}
+              {navigation.map((item) => (
+                <SidebarNavItem
+                  key={item.url}
+                  title={item.title}
+                  url={item.url}
+                  icon={item.icon}
+                />
+              ))}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
