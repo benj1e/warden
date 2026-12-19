@@ -11,9 +11,10 @@ def as_owner(owner_id):
 def make_workspace(client, owner_id="local-dev-user"):
     as_owner(owner_id)
     agent = client.post("/agents", json={"name": "Dashboard demo"}).json()
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
     capability = client.post(
         f"/agents/{agent['id']}/capabilities",
-        json={"expires_at": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()},
+        json={"expires_at": expires_at},
     ).json()
     client.post(
         f"/capabilities/{capability['id']}/permissions",
@@ -21,7 +22,10 @@ def make_workspace(client, owner_id="local-dev-user"):
     )
     client.post(
         f"/agents/{agent['id']}/credentials",
-        json={"provider": "mock_crm", "secret": '{"username":"demo","password":"demo-password"}'},
+        json={
+            "provider": "mock_crm",
+            "secret": '{"username":"demo","password":"demo-password"}',
+        },
     )
     return agent, capability
 
@@ -55,7 +59,10 @@ def test_activity_returns_one_row_per_execution(client):
 def test_operation_registry_includes_blocked_write_demo(client):
     response = client.get("/operations")
     assert response.status_code == 200
-    operation = next(item for item in response.json() if item["name"] == "crm.demo_blocked_write")
+    operation = next(
+        item for item in response.json()
+        if item["name"] == "crm.demo_blocked_write"
+    )
     assert operation["resource"] == "crm"
     assert operation["action"] == "read"
     assert "blocked" in operation["description"].lower()
@@ -65,7 +72,11 @@ def test_dashboard_test_run_uses_shared_execution_flow(client, monkeypatch):
     agent, capability = make_workspace(client)
     import warden.execution as execution
 
-    monkeypatch.setattr(execution, "run_operation", lambda *args, **kwargs: {"name": "Ada"})
+    monkeypatch.setattr(
+        execution,
+        "run_operation",
+        lambda *args, **kwargs: {"name": "Ada"},
+    )
     response = client.post(
         f"/capabilities/{capability['id']}/test-run",
         json={"operation": "crm.get_customer", "params": {"customer_id": 1}},
@@ -108,7 +119,10 @@ def test_dashboard_demo_write_is_blocked_by_browser_policy(client, monkeypatch):
     monkeypatch.setattr(execution, "run_operation", block_write)
     response = client.post(
         f"/capabilities/{capability['id']}/test-run",
-        json={"operation": "crm.demo_blocked_write", "params": {"customer_id": 1, "email": "changed@example.com"}},
+        json={
+            "operation": "crm.demo_blocked_write",
+            "params": {"customer_id": 1, "email": "changed@example.com"},
+        },
     )
 
     assert response.status_code == 403
