@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     clerk_jwks_url: str | None = None
     clerk_audience: str | None = None
     clerk_authorized_party: str | None = None
+    mock_crm_origin: str = "http://localhost:8001"
 
     model_config = SettingsConfigDict(
         env_file=find_dotenv(),
