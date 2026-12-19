@@ -2,7 +2,7 @@ FROM mcr.microsoft.com/playwright/python:v1.66.0-noble
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock README.md alembic.ini ./
 COPY backend ./backend
 
 RUN pip install --no-cache-dir uv \
