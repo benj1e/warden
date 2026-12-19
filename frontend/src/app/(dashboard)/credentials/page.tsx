@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { KeyRound, LoaderCircle, LockKeyhole, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 
 import { apiRequest } from "@/lib/api";
@@ -111,7 +112,7 @@ export default function CredentialsPage() {
                 <KeyRound className="mx-auto size-5 text-muted-foreground" />
                 <p className="mt-3 text-sm font-medium">Register an agent first</p>
                 <p className="mt-1 text-xs leading-5 text-muted-foreground">Credentials are stored against an agent, so create one before adding an integration.</p>
-                <Button asChild className="mt-4" size="sm"><a href="/agents">Go to agents</a></Button>
+                <Button asChild className="mt-4" size="sm"><Link href="/agents">Go to agents</Link></Button>
               </div>
             ) : (
               <form onSubmit={createCredential} className="space-y-4">
