@@ -68,6 +68,8 @@ export default function AgentsPage() {
   const [resource, setResource] = useState("")
   const [action, setAction] = useState("")
   const [createdCapabilityId, setCreatedCapabilityId] = useState("")
+  const [issuedToken, setIssuedToken] = useState("")
+  const [permissionCreated, setPermissionCreated] = useState(false)
   const [setupBusy, setSetupBusy] = useState(false)
   const [partialSuccess, setPartialSuccess] = useState("")
   const [error, setError] = useState("")
@@ -145,6 +147,7 @@ export default function AgentsPage() {
         )
         capabilityId = capability.id
         setCreatedCapabilityId(capabilityId)
+        setIssuedToken(capability.token)
       }
 
       await apiRequest(
@@ -158,8 +161,9 @@ export default function AgentsPage() {
         }
       )
 
-      resetSetup()
-      setDialogOpen(false)
+      setPermissionCreated(true)
+      setPartialSuccess("")
+      setError("")
       await loadAgents()
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to complete initial setup"
@@ -179,6 +183,8 @@ export default function AgentsPage() {
     setResource("")
     setAction("")
     setCreatedCapabilityId("")
+    setIssuedToken("")
+    setPermissionCreated(false)
     setPartialSuccess("")
     setError("")
   }
@@ -328,65 +334,112 @@ export default function AgentsPage() {
                 </div>
               )}
 
-              <div className="space-y-2">
-                <label htmlFor="capability-expiry" className="text-sm font-medium">Capability expiry</label>
-                <input
-                  id="capability-expiry"
-                  type="datetime-local"
-                  value={expiresAt}
-                  onChange={(event) => setExpiresAt(event.target.value)}
-                  required={!createdCapabilityId}
-                  disabled={Boolean(createdCapabilityId)}
-                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
-                />
-              </div>
+{permissionCreated ? (
+                <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+                  <p className="text-sm font-medium">Initial access configured</p>
+                  <p className="text-sm text-muted-foreground">
+                    The capability and its permission were created successfully. Copy the token below before closing; it will not be shown again.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <label htmlFor="capability-expiry" className="text-sm font-medium">Capability expiry</label>
+                    <input
+                      id="capability-expiry"
+                      type="datetime-local"
+                      value={expiresAt}
+                      onChange={(event) => setExpiresAt(event.target.value)}
+                      required={!createdCapabilityId}
+                      disabled={Boolean(createdCapabilityId)}
+                      className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
+                    />
+                  </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label htmlFor="permission-resource" className="text-sm font-medium">Resource</label>
-                  <input
-                    id="permission-resource"
-                    value={resource}
-                    onChange={(event) => setResource(event.target.value)}
-                    placeholder="e.g. crm"
-                    required
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label htmlFor="permission-action" className="text-sm font-medium">Action</label>
-                  <input
-                    id="permission-action"
-                    value={action}
-                    onChange={(event) => setAction(event.target.value)}
-                    placeholder="read or update"
-                    required
-                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label htmlFor="permission-resource" className="text-sm font-medium">Resource</label>
+                      <input
+                        id="permission-resource"
+                        value={resource}
+                        onChange={(event) => setResource(event.target.value)}
+                        placeholder="e.g. crm"
+                        required
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="permission-action" className="text-sm font-medium">Action</label>
+                      <input
+                        id="permission-action"
+                        value={action}
+                        onChange={(event) => setAction(event.target.value)}
+                        placeholder="read or update"
+                        required
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               {createdCapabilityId && (
                 <p className="text-xs text-muted-foreground">Retained capability ID: <span className="break-all font-mono">{createdCapabilityId}</span></p>
               )}
 
+              {issuedToken && (
+                <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
+                  <div>
+                    <p className="text-sm font-medium">Capability token</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Copy this token now. Warden stores only its hash, so it cannot be retrieved later.
+                    </p>
+                  </div>
+                  <code className="block break-all rounded-md border border-border bg-background p-3 text-xs">
+                    {issuedToken}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void navigator.clipboard.writeText(issuedToken)}
+                    className="rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-muted"
+                  >
+                    Copy token
+                  </button>
+                </div>
+              )}
+
               <DialogFooter>
-                <button
-                  type="button"
-                  onClick={() => setDialogOpen(false)}
-                  disabled={setupBusy}
-                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={setupBusy || !expiresAt && !createdCapabilityId || !resource.trim() || !action.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {setupBusy && <LoaderCircle className="size-4 animate-spin" />}
-                  {setupBusy ? "Saving..." : createdCapabilityId ? "Retry permission" : "Create capability & permission"}
-                </button>
+                {permissionCreated ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetSetup()
+                      setDialogOpen(false)
+                    }}
+                    className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+                  >
+                    Done
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setDialogOpen(false)}
+                      disabled={setupBusy}
+                      className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={setupBusy || (!expiresAt && !createdCapabilityId) || !resource.trim() || !action.trim()}
+                      className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {setupBusy && <LoaderCircle className="size-4 animate-spin" />}
+                      {setupBusy ? "Saving..." : createdCapabilityId ? "Retry permission" : "Create capability & permission"}
+                    </button>
+                  </>
+                )}
               </DialogFooter>
             </form>
           )}
