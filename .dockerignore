@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+venv
+__pycache__
+.pytest_cache
+.ruff_cache
+*.pyc
+.env
+.env.*
+!.env.example
+!.env.beta.example
+node_modules
+.next
+coverage
+*.log
