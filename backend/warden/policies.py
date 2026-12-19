@@ -1,10 +1,11 @@
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from warden.auth import get_current_capability
+from warden.audit import record_audit_event
 from warden.database import get_db
 from warden.models import Capability, Permission
 
@@ -40,7 +41,7 @@ def require_permission(resource: str, action: str):
     def permission_dependency(
         capability: Capability = Depends(get_current_capability),
         db: Session = Depends(get_db),
-    ) -> Capability:
+    ):
         allowed = has_permission(
             db,
             capability.id,
@@ -49,10 +50,33 @@ def require_permission(resource: str, action: str):
         )
 
         if not allowed:
+            record_audit_event(
+                db,
+                event_type="authorization",
+                outcome="denied",
+                agent_id=capability.agent_id,
+                capability_id=capability.id,
+                resource=resource,
+                action=action,
+                reason="Capability does not have the required permission",
+            )
+            db.commit()
+
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
+                status_code=403,
                 detail="Insufficient permissions",
             )
+
+        record_audit_event(
+            db,
+            event_type="authorization",
+            outcome="allowed",
+            agent_id=capability.agent_id,
+            capability_id=capability.id,
+            resource=resource,
+            action=action,
+            reason="Permission granted",
+        )
 
         return capability
 

@@ -12,7 +12,7 @@ from warden.database import get_db
 from warden.policies import require_permission
 from warden.config import settings
 from warden.models import Credential
-from warden.vault import decrypt_credential
+from warden.vault import decrypt_credential, credential_aad
 
 
 def test_register_agent(client):
@@ -261,6 +261,8 @@ def test_create_credential_is_encrypted(client, db_session, monkeypatch):
     decrypted = decrypt_credential(
         credential.ciphertext,
         credential.nonce,
+        credential_aad(credential.id, credential.agent_id),
+        credential.key_version,
     )
 
     assert decrypted == secret

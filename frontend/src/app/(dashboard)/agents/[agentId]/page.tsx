@@ -31,8 +31,7 @@ type Permission = {
   action: string
 }
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+const API_URL = "/api/warden"
 
 async function apiRequest<T>(
   path: string,
@@ -72,6 +71,11 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
   const [resource, setResource] = useState("")
   const [action, setAction] = useState("")
   const [permissionTarget, setPermissionTarget] = useState("")
+  const [operation, setOperation] = useState("crm.get_customer")
+  const [operationToken, setOperationToken] = useState("")
+  const [operationParams, setOperationParams] = useState('{"customer_id": 1}')
+  const [operationRunning, setOperationRunning] = useState(false)
+  const [operationResult, setOperationResult] = useState("")
 
   const loadAgent = useCallback(async () => {
     try {
@@ -185,6 +189,31 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
     }
   }
 
+  async function runOperation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    try {
+      setOperationRunning(true)
+      setError("")
+      setOperationResult("")
+      let params: Record<string, unknown>
+      try {
+        params = JSON.parse(operationParams)
+      } catch {
+        throw new Error("Operation parameters must be valid JSON")
+      }
+      const result = await apiRequest<{ result: unknown }>("/executions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${operationToken.trim()}` },
+        body: JSON.stringify({ operation, params }),
+      })
+      setOperationResult(JSON.stringify(result.result, null, 2))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to run operation")
+    } finally {
+      setOperationRunning(false)
+    }
+  }
+
   async function deletePermission(
     capabilityId: string,
     permissionId: string
@@ -262,6 +291,17 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
           {error}
         </div>
       )}
+
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5">
+        <div><h2 className="text-lg font-semibold">Run operation</h2><p className="mt-1 text-sm text-muted-foreground">Use a capability token issued to this agent.</p></div>
+        <form onSubmit={runOperation} className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-2"><label htmlFor="operation" className="text-sm font-medium">Operation</label><select id="operation" value={operation} onChange={(event) => setOperation(event.target.value)} className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm"><option value="crm.get_customer">crm.get_customer</option><option value="crm.update_customer_email">crm.update_customer_email</option></select></div>
+          <div className="space-y-2"><label htmlFor="operation-token" className="text-sm font-medium">Capability token</label><input id="operation-token" value={operationToken} onChange={(event) => setOperationToken(event.target.value)} required className="h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-xs" /></div>
+          <div className="space-y-2 md:col-span-2"><label htmlFor="operation-params" className="text-sm font-medium">Parameters JSON</label><textarea id="operation-params" value={operationParams} onChange={(event) => setOperationParams(event.target.value)} rows={3} className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs" /></div>
+          <button type="submit" disabled={operationRunning || !operationToken.trim()} className="w-fit rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">{operationRunning ? "Running..." : "Run operation"}</button>
+        </form>
+        {operationResult && <pre className="overflow-x-auto rounded-lg bg-muted p-4 text-xs">{operationResult}</pre>}
+      </section>
 
       {issuedToken && (
         <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-5">

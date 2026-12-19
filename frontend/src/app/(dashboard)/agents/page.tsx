@@ -2,6 +2,16 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
+import { LoaderCircle } from "lucide-react"
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 
 type Agent = {
   id: string
@@ -11,8 +21,16 @@ type Agent = {
   created_at: string
 }
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+type CapabilityIssued = {
+  id: string
+  agent_id: string
+  expires_at: string
+  revoked_at: string | null
+  created_at: string
+  token: string
+}
+
+const API_URL = "/api/warden"
 
 async function apiRequest<T>(
   path: string,
@@ -43,7 +61,15 @@ export default function AgentsPage() {
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [busyAgent, setBusyAgent] = useState<string | null>(null)
-  const [showForm, setShowForm] = useState(false)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [step, setStep] = useState<"agent" | "setup">("agent")
+  const [createdAgent, setCreatedAgent] = useState<Agent | null>(null)
+  const [expiresAt, setExpiresAt] = useState("")
+  const [resource, setResource] = useState("")
+  const [action, setAction] = useState("")
+  const [createdCapabilityId, setCreatedCapabilityId] = useState("")
+  const [setupBusy, setSetupBusy] = useState(false)
+  const [partialSuccess, setPartialSuccess] = useState("")
   const [error, setError] = useState("")
 
   const loadAgents = useCallback(async () => {
@@ -73,7 +99,7 @@ export default function AgentsPage() {
       setCreating(true)
       setError("")
 
-      await apiRequest<Agent>("/agents", {
+      const agent = await apiRequest<Agent>("/agents", {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
@@ -81,9 +107,11 @@ export default function AgentsPage() {
         }),
       })
 
+      setCreatedAgent(agent)
       setName("")
       setDescription("")
-      setShowForm(false)
+      setStep("setup")
+      setError("")
       await loadAgents()
     } catch (err) {
       setError(
@@ -92,6 +120,67 @@ export default function AgentsPage() {
     } finally {
       setCreating(false)
     }
+  }
+
+  async function completeInitialSetup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    if (!createdAgent || (!createdCapabilityId && !expiresAt) || !resource.trim() || !action.trim()) return
+
+    let capabilityId = createdCapabilityId
+
+    try {
+      setSetupBusy(true)
+      setError("")
+
+      if (!capabilityId) {
+        const capability = await apiRequest<CapabilityIssued>(
+          `/agents/${createdAgent.id}/capabilities`,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              expires_at: new Date(expiresAt).toISOString(),
+            }),
+          }
+        )
+        capabilityId = capability.id
+        setCreatedCapabilityId(capabilityId)
+      }
+
+      await apiRequest(
+        `/capabilities/${capabilityId}/permissions`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            resource: resource.trim(),
+            action: action.trim(),
+          }),
+        }
+      )
+
+      resetSetup()
+      setDialogOpen(false)
+      await loadAgents()
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Failed to complete initial setup"
+      setError(message)
+      if (capabilityId) {
+        setPartialSuccess("The capability was created, but permission creation failed. Retry the permission below without creating another capability.")
+      }
+    } finally {
+      setSetupBusy(false)
+    }
+  }
+
+  function resetSetup() {
+    setStep("agent")
+    setCreatedAgent(null)
+    setExpiresAt("")
+    setResource("")
+    setAction("")
+    setCreatedCapabilityId("")
+    setPartialSuccess("")
+    setError("")
   }
 
   async function toggleAgent(agent: Agent) {
@@ -134,10 +223,13 @@ export default function AgentsPage() {
         </div>
 
         <button
-          onClick={() => setShowForm(!showForm)}
+          onClick={() => {
+            resetSetup()
+            setDialogOpen(true)
+          }}
           className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
         >
-          {showForm ? "Cancel" : "+ Register agent"}
+          + Register agent
         </button>
       </div>
 
@@ -147,18 +239,23 @@ export default function AgentsPage() {
         </div>
       )}
 
-      {showForm && (
-        <form
-          onSubmit={createAgent}
-          className="space-y-4 rounded-xl border border-border bg-card p-5"
-        >
-          <div>
-            <h2 className="font-medium">Register a new agent</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Add an agent to your Warden environment.
-            </p>
-          </div>
-
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          if (!open && (creating || setupBusy)) return
+          setDialogOpen(open)
+          if (!open) resetSetup()
+        }}
+      >
+        <DialogContent>
+          {step === "agent" ? (
+            <form onSubmit={createAgent} className="space-y-5">
+              <DialogHeader>
+                <DialogTitle>Register a new agent</DialogTitle>
+                <DialogDescription>
+                  Add an agent, then configure its initial capability and permission.
+                </DialogDescription>
+              </DialogHeader>
           <div className="space-y-2">
             <label htmlFor="agent-name" className="text-sm font-medium">
               Agent name
@@ -191,17 +288,110 @@ export default function AgentsPage() {
             />
           </div>
 
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={creating || !name.trim()}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {creating ? "Registering..." : "Create agent"}
-            </button>
-          </div>
-        </form>
-      )}
+              <DialogFooter>
+                <button
+                  type="button"
+                  onClick={() => setDialogOpen(false)}
+                  disabled={creating}
+                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating || !name.trim()}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {creating && <LoaderCircle className="size-4 animate-spin" />}
+                  {creating ? "Creating agent..." : "Create agent"}
+                </button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <form onSubmit={completeInitialSetup} className="space-y-5">
+              <DialogHeader>
+                <DialogTitle>Configure initial access</DialogTitle>
+                <DialogDescription>
+                  Create a capability and its required permission for {createdAgent?.name}.
+                </DialogDescription>
+              </DialogHeader>
+
+              {partialSuccess && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+                  {partialSuccess}
+                </div>
+              )}
+
+              {error && (
+                <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-500">
+                  {error}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <label htmlFor="capability-expiry" className="text-sm font-medium">Capability expiry</label>
+                <input
+                  id="capability-expiry"
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(event) => setExpiresAt(event.target.value)}
+                  required={!createdCapabilityId}
+                  disabled={Boolean(createdCapabilityId)}
+                  className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary disabled:opacity-60"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label htmlFor="permission-resource" className="text-sm font-medium">Resource</label>
+                  <input
+                    id="permission-resource"
+                    value={resource}
+                    onChange={(event) => setResource(event.target.value)}
+                    placeholder="e.g. crm.contacts"
+                    required
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label htmlFor="permission-action" className="text-sm font-medium">Action</label>
+                  <input
+                    id="permission-action"
+                    value={action}
+                    onChange={(event) => setAction(event.target.value)}
+                    placeholder="e.g. read"
+                    required
+                    className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+              </div>
+
+              {createdCapabilityId && (
+                <p className="text-xs text-muted-foreground">Retained capability ID: <span className="break-all font-mono">{createdCapabilityId}</span></p>
+              )}
+
+              <DialogFooter>
+                <button
+                  type="button"
+                  onClick={() => setDialogOpen(false)}
+                  disabled={setupBusy}
+                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={setupBusy || !expiresAt && !createdCapabilityId || !resource.trim() || !action.trim()}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {setupBusy && <LoaderCircle className="size-4 animate-spin" />}
+                  {setupBusy ? "Saving..." : createdCapabilityId ? "Retry permission" : "Create capability & permission"}
+                </button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-border bg-card p-5">

@@ -1,4 +1,10 @@
 
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { apiRequest } from "@/lib/api";
+
 import {
   Activity,
   ArrowUpRight,
@@ -18,65 +24,48 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-const stats = [
-  {
-    label: "Registered agents",
-    value: "08",
-    detail: "6 currently active",
-    icon: Bot,
-  },
-  {
-    label: "Stored credentials",
-    value: "12",
-    detail: "Encrypted at rest",
-    icon: KeyRound,
-  },
-  {
-    label: "Active permissions",
-    value: "24",
-    detail: "Across all agents",
-    icon: ShieldCheck,
-  },
-  {
-    label: "Requests today",
-    value: "146",
-    detail: "12 denied",
-    icon: Activity,
-  },
-];
+type Stats = {
+  agents_total: number;
+  agents_active: number;
+  credentials_total: number;
+  capabilities_active: number;
+  permissions_total: number;
+  audit_events_today: number;
+  audit_events_denied_today: number;
+};
 
-const activity = [
-  {
-    agent: "CRM Assistant",
-    action: "customer:read",
-    resource: "CRM",
-    result: "Allowed",
-    time: "12:42:08",
-  },
-  {
-    agent: "Research Agent",
-    action: "customer:delete",
-    resource: "CRM",
-    result: "Denied",
-    time: "12:39:51",
-  },
-  {
-    agent: "CRM Assistant",
-    action: "contact:update",
-    resource: "CRM",
-    result: "Allowed",
-    time: "12:35:22",
-  },
-  {
-    agent: "Reporting Agent",
-    action: "report:export",
-    resource: "Analytics",
-    result: "Allowed",
-    time: "12:31:04",
-  },
-];
+type AuditEvent = {
+  id: string;
+  agent_id: string | null;
+  event_type: string;
+  resource: string | null;
+  action: string | null;
+  outcome: string;
+  reason: string | null;
+  created_at: string;
+};
 
 export default function OverviewPage() {
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [activity, setActivity] = useState<AuditEvent[]>([]);
+
+  useEffect(() => {
+    void Promise.all([
+      apiRequest<Stats>("/stats"),
+      apiRequest<AuditEvent[]>("/audit-events?limit=5&offset=0"),
+    ]).then(([nextStats, events]) => {
+      setStats(nextStats);
+      setActivity(events);
+    });
+  }, []);
+
+  const statCards = stats ? [
+    { label: "Registered agents", value: stats.agents_total, detail: `${stats.agents_active} currently active`, icon: Bot },
+    { label: "Stored credentials", value: stats.credentials_total, detail: "Encrypted at rest", icon: KeyRound },
+    { label: "Active permissions", value: stats.permissions_total, detail: `${stats.capabilities_active} active capabilities`, icon: ShieldCheck },
+    { label: "Audit events today", value: stats.audit_events_today, detail: `${stats.audit_events_denied_today} denied`, icon: Activity },
+  ] : [];
+
   return (
     <div className="mx-auto max-w-7xl space-y-8">
       <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -92,14 +81,16 @@ export default function OverviewPage() {
           </p>
         </div>
 
-        <Button className="w-fit gap-2">
-          Register agent
-          <ArrowUpRight className="size-4" />
+        <Button asChild className="w-fit gap-2">
+          <Link href="/agents">
+            Register agent
+            <ArrowUpRight className="size-4" />
+          </Link>
         </Button>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
+        {statCards.map((stat) => (
           <Card key={stat.label} className="border-border bg-card">
             <CardContent className="flex items-start justify-between p-5">
               <div className="space-y-3">
@@ -141,7 +132,7 @@ export default function OverviewPage() {
             <div className="space-y-0">
               {activity.map((item, index) => (
                 <div
-                  key={`${item.agent}-${item.action}-${item.time}`}
+                  key={item.id}
                   className={`flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between ${
                     index !== activity.length - 1
                       ? "border-b border-border"
@@ -150,7 +141,7 @@ export default function OverviewPage() {
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="rounded-md bg-secondary p-2">
-                      {item.result === "Allowed" ? (
+                      {item.outcome !== "denied" ? (
                         <ShieldCheck className="size-4 text-primary" />
                       ) : (
                         <ShieldX className="size-4 text-destructive" />
@@ -159,10 +150,10 @@ export default function OverviewPage() {
 
                     <div className="min-w-0 space-y-1">
                       <p className="truncate text-sm font-medium">
-                        {item.agent}
+                        {item.resource ?? item.event_type}
                       </p>
                       <p className="font-mono text-xs text-muted-foreground">
-                        {item.resource} / {item.action}
+                        {item.resource ?? "—"} / {item.action ?? item.event_type}
                       </p>
                     </div>
                   </div>
@@ -171,15 +162,15 @@ export default function OverviewPage() {
                     <Badge
                       variant="outline"
                       className={
-                        item.result === "Allowed"
+                        item.outcome !== "denied"
                           ? "border-primary/30 text-primary"
                           : "border-destructive/30 text-destructive"
                       }
                     >
-                      {item.result}
+                      {item.outcome}
                     </Badge>
                     <span className="font-mono text-[11px] text-muted-foreground">
-                      {item.time}
+                      {new Date(item.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </div>
                 </div>
@@ -239,20 +230,19 @@ export default function OverviewPage() {
                 <div>
                   <p className="text-sm font-medium">Activity monitoring</p>
                   <p className="text-xs text-muted-foreground">
-                    Audit integration pending
+                    Audit events are recorded
                   </p>
                 </div>
               </div>
-              <Badge variant="outline" className="text-muted-foreground">
-                Pending
+              <Badge variant="outline" className="text-primary">
+                Active
               </Badge>
             </div>
 
             <div className="rounded-lg border border-border bg-secondary/50 p-3">
               <p className="text-xs leading-relaxed text-muted-foreground">
-                This dashboard currently displays demonstration data.
-                Security indicators describe implemented prototype
-                capabilities, not a production security assessment.
+                Counts and recent activity are loaded from your Warden workspace.
+                Security indicators describe configured prototype capabilities.
               </p>
             </div>
           </CardContent>

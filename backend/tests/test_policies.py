@@ -1,11 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
+from tests.conftest import db_session
 from warden.models import Agent, Capability
 from warden.policies import grant_permission, has_permission
 
 
 def test_permission_grant_and_denial(db_session):
-    agent = Agent(name="research-agent")
+    agent = Agent(name="research-agent", owner_id="test-owner")
     db_session.add(agent)
     db_session.flush()
 

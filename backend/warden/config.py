@@ -5,6 +5,7 @@ from dotenv import find_dotenv
 class Settings(BaseSettings):
     database_url: str
     master_encryption_key: str | None = None
+    admin_api_key: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=find_dotenv(),

@@ -104,3 +104,29 @@ class CredentialResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AuditEventResponse(BaseModel):
+    id: UUID
+    agent_id: UUID | None
+    capability_id: UUID | None
+    execution_id: UUID | None
+    event_type: str
+    resource: str | None
+    action: str | None
+    outcome: str
+    reason: str | None
+    details: dict | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class StatsResponse(BaseModel):
+    agents_total: int
+    agents_active: int
+    credentials_total: int
+    capabilities_active: int
+    permissions_total: int
+    audit_events_today: int
+    audit_events_denied_today: int

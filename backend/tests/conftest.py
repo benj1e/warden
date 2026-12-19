@@ -1,4 +1,4 @@
-import pytest
+import pytest, base64
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -6,7 +6,14 @@ from sqlalchemy.pool import StaticPool
 
 from warden.database import Base, get_db
 from warden.main import app
+from warden.config import settings
 from warden import models
+
+@pytest.fixture(autouse=True)
+def test_master_key(monkeypatch):
+    monkeypatch.setattr(
+        settings, "master_encryption_key", base64.b64encode(b"x" * 32).decode()
+    )
 
 
 @pytest.fixture
@@ -39,7 +46,12 @@ def client(test_engine):
 
     app.dependency_overrides[get_db] = override_get_db
 
-    with TestClient(app) as test_client:
+    with TestClient(app, headers={"X-Admin-Key": "test-admin-key"}) as test_client:
         yield test_client
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def test_admin_key(monkeypatch):
+    monkeypatch.setattr(settings, "admin_api_key", "test-admin-key")
