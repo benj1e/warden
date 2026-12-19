@@ -1,5 +1,6 @@
 import { UserButton } from "@clerk/nextjs";
 import { AppSidebar } from "@/components/app-sidebar";
+import { CurrentUserSummary } from "@/components/current-user-summary";
 import {
   SidebarInset,
   SidebarProvider,
@@ -35,13 +36,16 @@ export default function DashboardLayout({
                 {isClerkMode ? "Private beta" : "Development"}
               </Badge>
               {isClerkMode ? (
-                <UserButton
+                <>
+                  <CurrentUserSummary />
+                  <UserButton
                   appearance={{
                     elements: {
                       avatarBox: "size-8 ring-1 ring-border",
                     },
                   }}
-                />
+                  />
+                </>
               ) : (
                 <div className="flex size-8 items-center justify-center rounded-full border border-border bg-card text-muted-foreground" title="Local development">
                   <ShieldCheck className="size-4" />
