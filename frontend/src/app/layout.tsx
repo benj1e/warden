@@ -37,9 +37,13 @@ export default function RootLayout({
       className={`${instrumentSans.variable} ${ibmPlexMono.variable} dark`}
     >
       <body className="min-h-screen bg-background font-sans antialiased">
-        <ClerkProvider>
+        {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
+          <ClerkProvider>
+            <TooltipProvider>{children}</TooltipProvider>
+          </ClerkProvider>
+        ) : (
           <TooltipProvider>{children}</TooltipProvider>
-        </ClerkProvider>
+        )}
       </body>
     </html>
   );
