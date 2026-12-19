@@ -78,6 +78,9 @@ def test_dashboard_test_run_uses_shared_execution_flow(client, monkeypatch):
         and event["details"]["source"] == "dashboard"
         for event in events
     )
+    stats = client.get("/stats").json()
+    assert stats["executions_24h"]["total"] == 1
+    assert stats["executions_24h"]["succeeded"] == 1
 
 
 def test_dashboard_test_run_rejects_another_owners_capability(client):
