@@ -1,5 +1,5 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import { NextRequest, NextResponse } from "next/server";
+import { NextFetchEvent, NextRequest, NextResponse } from "next/server";
 
 const isProtectedRoute = createRouteMatcher([
   "/",
@@ -15,11 +15,11 @@ const clerkProxy = clerkMiddleware(async (auth, request) => {
   }
 });
 
-export default function proxy(request: NextRequest) {
+export default function proxy(request: NextRequest, event: NextFetchEvent) {
   if (process.env.WARDEN_AUTH_PROVIDER !== "clerk") {
     return NextResponse.next();
   }
-  return clerkProxy(request);
+  return clerkProxy(request, event);
 }
 
 export const config = {
