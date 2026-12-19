@@ -6,6 +6,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 const isClerkMode = process.env.WARDEN_AUTH_PROVIDER === "clerk";
 
@@ -15,6 +16,7 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }>) {
   return (
+    <TooltipProvider>
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
@@ -34,5 +36,6 @@ export default function DashboardLayout({
         <main className="flex-1 p-6 md:p-8">{children}</main>
       </SidebarInset>
     </SidebarProvider>
+    </TooltipProvider>
   );
 }
