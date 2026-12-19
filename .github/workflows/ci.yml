@@ -24,7 +24,7 @@ jobs:
       - name: Run backend tests
         run: uv run pytest backend/tests
       - name: Lint backend
-        run: uv run ruff check backend/warden backend/tests
+        run: uv run ruff check --select E,F backend/warden backend/tests
 
   frontend:
     runs-on: ubuntu-latest
