@@ -152,6 +152,7 @@ def test_dashboard_metrics_and_activity_are_owner_scoped(client):
     activity = client.get("/activity").json()
 
     assert stats["agents"]["total"] == 1
+    assert stats["executions_24h"]["total"] == 1
     assert all(item["agent_id"] == alice_agent["id"] for item in activity)
     assert all(item["agent_id"] != bob_agent["id"] for item in activity)
     assert client.get("/activity", params={"agent_id": bob_agent["id"]}).json() == []
