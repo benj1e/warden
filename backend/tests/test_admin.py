@@ -1,4 +1,3 @@
-from fastapi import HTTPException
 from fastapi.routing import APIRoute
 
 from warden.admin import require_admin
@@ -30,8 +29,12 @@ def test_unconfigured_key_fails_closed(client, monkeypatch):
 
 def test_clerk_session_replaces_shared_admin_key(client, monkeypatch):
     monkeypatch.setattr(settings, "auth_provider", "clerk")
-    monkeypatch.setattr("warden.identity.verify_clerk_token", lambda _token: "verified-user")
-    response = client.get("/agents", headers={"Authorization": "Bearer verified-session"})
+    monkeypatch.setattr(
+        "warden.identity.verify_clerk_token", lambda _token: "verified-user"
+    )
+    response = client.get(
+        "/agents", headers={"Authorization": "Bearer verified-session"}
+    )
     assert response.status_code == 200
 
 
