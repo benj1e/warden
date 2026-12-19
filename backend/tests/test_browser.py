@@ -84,13 +84,28 @@ def test_read_operation_blocks_other_origins():
     assert violations == ["blocked origin https://example.com"]
 
 
-def test_write_operation_can_submit_after_authorization():
+def test_write_operation_can_submit_only_to_its_declared_route():
     route, violations = run_guard(
         "crm.update_customer_email",
         f"{CRM_ORIGIN}/customers/1/email",
         "POST",
     )
-
     assert route.continued
     assert not route.aborted
     assert violations == []
+
+    route, violations = run_guard(
+        "crm.update_customer_email",
+        f"{CRM_ORIGIN}/customers/1/email",
+        "DELETE",
+    )
+    assert route.aborted
+    assert violations == ["blocked DELETE /customers/1/email"]
+
+    route, violations = run_guard(
+        "crm.update_customer_email",
+        f"{CRM_ORIGIN}/customers/1/admin",
+        "POST",
+    )
+    assert route.aborted
+    assert violations == ["blocked POST /customers/1/admin"]
