@@ -1,4 +1,5 @@
 import { SignUp } from "@clerk/nextjs";
+import Link from "next/link";
 import { Suspense } from "react";
 
 function AuthLoading() {
@@ -29,7 +30,7 @@ export default function SignUpPage() {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(183,217,176,0.12),transparent_45%),radial-gradient(ellipse_at_bottom_right,rgba(125,170,160,0.08),transparent_40%)]" />
       <div className="relative grid w-full max-w-5xl overflow-hidden rounded-3xl border border-border bg-card/80 shadow-2xl shadow-black/20 backdrop-blur-xl lg:grid-cols-[1fr_0.9fr]">
         <section className="hidden flex-col justify-between border-r border-border bg-secondary/30 p-10 lg:flex">
-          <a href="/" className="flex items-center gap-3">
+          <Link href="/" className="flex items-center gap-3">
             <span className="flex size-10 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
               <svg viewBox="0 0 24 24" fill="none" className="size-5" aria-hidden="true">
                 <path d="M12 3 19 6v5c0 4.7-2.8 8.1-7 10-4.2-1.9-7-5.3-7-10V6l7-3Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
@@ -37,7 +38,7 @@ export default function SignUpPage() {
               </svg>
             </span>
             <span className="text-sm font-semibold tracking-[0.2em]">WARDEN</span>
-          </a>
+          </Link>
           <div className="space-y-5">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">Agent security gateway</p>
             <h1 className="max-w-md text-4xl font-semibold leading-tight tracking-tight">Build with agents. Operate with confidence.</h1>
