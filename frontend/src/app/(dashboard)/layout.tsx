@@ -5,7 +5,6 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 
 export default function DashboardLayout({
@@ -21,8 +20,7 @@ export default function DashboardLayout({
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-5">
           <div className="flex items-center gap-3">
             <SidebarTrigger />
-            <Separator orientation="vertical" className="h-5" />
-            <span className="text-sm font-medium">Overview</span>
+            <span className="text-sm font-medium">Workspace</span>
           </div>
 
           <Badge
