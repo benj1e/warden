@@ -2,7 +2,7 @@
 
 Warden is an access-control gateway between AI agents and the applications they use. Agents request named operations; Warden authenticates the capability, checks its permissions, retrieves an encrypted credential, and executes a predefined operation through a guarded browser session.
 
-> **Development prototype. Not production-ready.** The current dashboard uses a fixed development owner and a shared admin API key. Do not expose it publicly or use real customer credentials. See [the threat model](docs/threat-model.md).
+> **Private beta in development.** Clerk-based human authentication and per-user ownership are implemented, but deployment and the full release-readiness review are still outstanding. Do not expose Warden publicly or use real customer credentials until the remaining gates in [the threat model](docs/threat-model.md) are closed.
 
 ## Current capabilities
 
@@ -95,11 +95,11 @@ Copy the frontend environment template and set `WARDEN_ADMIN_API_KEY` to the sam
 ```bash
 cd frontend
 cp .env.example .env.local
-npm ci
+npm install
 npm run dev
 ```
 
-The Clerk variables in this template are placeholders only; Clerk is not active yet.
+For local development without Clerk, keep `WARDEN_AUTH_PROVIDER=local` in `frontend/.env.local` and `AUTH_PROVIDER=local` in the repository-root `.env`. Set `WARDEN_ADMIN_API_KEY` in the frontend to the same value as `ADMIN_API_KEY` in the backend. To test Clerk locally, follow [the Clerk integration guide](docs/clerk-integration.md) and set both providers to `clerk` with your development instance values.
 
 Open [http://localhost:3000](http://localhost:3000).
 
@@ -144,7 +144,7 @@ The example demonstrates a successful customer read, a write denied by the capab
 
 ## Clerk authentication
 
-A fail-closed backend identity seam and environment placeholders are included, but Clerk authentication is **not enabled**. The dashboard still uses the development admin key. See [docs/clerk-integration.md](docs/clerk-integration.md) for the intended integration and the work still required.
+Clerk is implemented for human dashboard sessions. The Next.js dashboard protects its pages and server-side API proxy, and FastAPI verifies the Clerk session JWT before resolving the per-user owner ID. Agent authentication remains separate and uses Warden capability tokens. See [docs/clerk-integration.md](docs/clerk-integration.md) for configuration and [the private beta runbook](docs/private-beta-runbook.md) for end-to-end setup.
 
 ## Tests and checks
 
@@ -165,6 +165,10 @@ npx tsc --noEmit
 
 GitHub Actions runs these backend and frontend checks on pushes and pull requests.
 
+## Private beta deployment
+
+A Docker Compose beta stack is provided in `docker-compose.beta.yml`. Follow [the private beta runbook](docs/private-beta-runbook.md) and supply your own Clerk production instance, hostnames, and secrets. The stack is a deployment starting point, not a security certification.
+
 ## Security
 
-Read [docs/threat-model.md](docs/threat-model.md) before working on deployment or exposing Warden to other users. In particular, production authentication, tenant identity, secrets management and key recovery/rotation, browser isolation, network egress controls, rate limiting, and tamper-evident audit storage remain unfinished.
+Read [docs/threat-model.md](docs/threat-model.md) before exposing Warden to other users. Production key rotation/recovery, hardened browser isolation and network egress, rate limiting, tamper-evident audit storage, monitoring, and a complete release-readiness review remain outstanding.
