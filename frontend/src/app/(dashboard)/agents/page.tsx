@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
-import { LoaderCircle } from "lucide-react"
+import { Bot, LoaderCircle, Plus, ShieldCheck, Users } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 
 import {
   Dialog,
@@ -217,27 +220,30 @@ export default function AgentsPage() {
   ).length
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="mx-auto max-w-7xl space-y-8">
+      <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div className="space-y-2">
+          <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">Workspace / Access</p>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-3xl font-semibold tracking-tight">
             Agents
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Manage the AI agents registered with Warden.
           </p>
         </div>
+        </div>
 
-        <button
+        <Button
           onClick={() => {
             resetSetup()
             setDialogOpen(true)
           }}
-          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+          className="w-fit gap-2 shadow-sm"
         >
-          + Register agent
-        </button>
-      </div>
+          <Plus className="size-4" /> Register agent
+        </Button>
+      </section>
 
       {error && (
         <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-4 py-3 text-sm text-red-500">
@@ -446,41 +452,21 @@ export default function AgentsPage() {
         </DialogContent>
       </Dialog>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-border bg-card p-5">
-          <p className="text-sm text-muted-foreground">Total agents</p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums">
-            {agents.length}
-          </p>
-        </div>
+      <section className="grid gap-3 sm:grid-cols-2">
+        <Card className="border-border bg-card"><CardContent className="flex items-center gap-3 p-5"><div className="rounded-lg bg-secondary p-2.5 text-primary"><Users className="size-4" /></div><div><p className="text-xs text-muted-foreground">Registered agents</p><p className="mt-1 font-mono text-2xl tabular-nums">{agents.length}</p></div></CardContent></Card>
+        <Card className="border-border bg-card"><CardContent className="flex items-center gap-3 p-5"><div className="rounded-lg bg-secondary p-2.5 text-primary"><ShieldCheck className="size-4" /></div><div><p className="text-xs text-muted-foreground">Active agents</p><p className="mt-1 font-mono text-2xl tabular-nums">{activeCount}</p></div></CardContent></Card>
+      </section>
 
-        <div className="rounded-xl border border-border bg-card p-5">
-          <p className="text-sm text-muted-foreground">Active agents</p>
-          <p className="mt-2 text-2xl font-semibold tabular-nums">
-            {activeCount}
-          </p>
-        </div>
-      </div>
-
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="border-b border-border px-5 py-4">
-          <h2 className="font-medium">Registered agents</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Agents currently registered in this environment.
-          </p>
+      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+        <div className="flex flex-col justify-between gap-2 border-b border-border px-5 py-4 sm:flex-row sm:items-center">
+          <div><h2 className="font-medium">Registered agents</h2><p className="mt-1 text-xs text-muted-foreground">Manage agent status and inspect each agent\u2019s capabilities.</p></div>
+          <Badge variant="outline" className="w-fit border-border text-muted-foreground">{agents.length} total</Badge>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
-            Loading agents...
-          </div>
+          <div className="space-y-3 p-6">{Array.from({ length: 3 }, (_, index) => <div key={index} className="flex gap-3"><div className="size-9 animate-pulse rounded-lg bg-muted" /><div className="flex-1 space-y-2 py-1"><div className="h-3 w-1/3 animate-pulse rounded bg-muted" /><div className="h-3 w-2/3 animate-pulse rounded bg-muted" /></div></div>)}</div>
         ) : agents.length === 0 ? (
-          <div className="p-10 text-center">
-            <p className="font-medium">No agents registered</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Register your first agent to get started.
-            </p>
-          </div>
+          <div className="flex flex-col items-center px-5 py-12 text-center"><div className="flex size-11 items-center justify-center rounded-xl border border-border bg-secondary/50 text-muted-foreground"><Bot className="size-5" /></div><p className="mt-3 text-sm font-medium">No agents registered</p><p className="mt-1 max-w-sm text-xs leading-5 text-muted-foreground">Create your first agent, issue a scoped capability, and choose exactly which operations it can perform.</p><Button size="sm" className="mt-4 gap-2" onClick={() => { resetSetup(); setDialogOpen(true); }}><Plus className="size-3.5" /> Register your first agent</Button></div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -555,7 +541,7 @@ export default function AgentsPage() {
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   )
 }
