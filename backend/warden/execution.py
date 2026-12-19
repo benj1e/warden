@@ -3,7 +3,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,9 @@ router = APIRouter(tags=["executions"])
 
 class ExecutionRequest(BaseModel):
     operation: str = Field(min_length=1, max_length=100)
-    params: dict[str, Any] = Field(default_factory=dict)
+    params: dict[str, Any] = Field(default_factory=dict, max_length=20)
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class ExecutionResponse(BaseModel):

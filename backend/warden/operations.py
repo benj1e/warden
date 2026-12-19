@@ -21,6 +21,8 @@ class Operation:
     params_schema: dict[str, type]
     handler: Callable[[Page, dict[str, Any]], dict[str, Any]]
     description: str = ""
+    write_methods: frozenset[str] = frozenset()
+    write_path_pattern: str | None = None
 
 
 def validate_params(op: Operation, params: dict[str, Any]) -> None:
@@ -84,6 +86,8 @@ REGISTRY: dict[str, Operation] = {
             params_schema={"customer_id": int, "email": str},
             handler=update_customer_email,
             description="Update a customer's email address in the CRM.",
+            write_methods=frozenset({"POST"}),
+            write_path_pattern=r"/customers/\d+/email",
         ),
         Operation(
             name="crm.demo_blocked_write",
