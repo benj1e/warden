@@ -90,20 +90,16 @@ The Mock CRM demo login is `demo` / `demo-password`. It is only for local develo
 
 ### 6. Configure and start the dashboard
 
-Create `frontend/.env.local`:
-
-```dotenv
-WARDEN_API_URL=http://localhost:8000
-WARDEN_ADMIN_API_KEY=the_same_ADMIN_API_KEY_from_root_env
-```
-
-Then:
+Copy the frontend environment template and set `WARDEN_ADMIN_API_KEY` to the same local development key:
 
 ```bash
 cd frontend
+cp .env.example .env.local
 npm ci
 npm run dev
 ```
+
+The Clerk variables in this template are placeholders only; Clerk is not active yet.
 
 Open [http://localhost:3000](http://localhost:3000).
 
