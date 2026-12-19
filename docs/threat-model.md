@@ -1,12 +1,12 @@
 # Warden Threat Model
 
-**Version:** 0.2  
-**Status:** Development prototype — not production-ready  
+**Version:** 0.3  
+**Status:** Private beta in development — not production-ready  
 **Last Updated:** December 19, 2026
 
 ## 1. Overview
 
-Warden is an access-control gateway between AI agents and the applications they use. Agents request named operations; Warden authenticates the agent, checks the capability's permissions, retrieves the required credential, and runs a predefined operation through a controlled browser session.
+Warden is an access-control gateway between AI agents and the applications they use. Agents request named operations; Warden authenticates the capability, checks its permissions, retrieves an encrypted credential, and runs a predefined operation through a controlled browser session.
 
 The key security boundary is that agents do not receive application passwords, browser cookies, or unrestricted browser access.
 
@@ -15,17 +15,17 @@ This document describes the implementation currently in the repository. It is no
 ## 2. Current Architecture
 
 - **Agent clients** call the execution API with opaque bearer capability tokens.
-- **Warden API** authenticates capabilities and checks resource/action permissions.
-- **Management API** creates agents, capabilities, permissions, and credentials. Management routes require the configured admin API key.
-- **Owner identity** scopes management resources and audit events. The current identity provider is a fixed development owner, `local-dev-user`; user login and tenant identity are not implemented.
-- **Database** stores agents, capabilities, permissions, encrypted credentials, and audit events.
-- **Credential vault** encrypts credentials using AES-256-GCM. Credential ID and agent ID are bound as authenticated additional data; the key version is stored with each credential.
-- **Browser worker** launches a Playwright browser for an operation, creates a fresh browser context, blocks service workers, and applies a request guard.
-- **Operation registry** defines the permitted operations, their resource/action requirements, target origin, parameters, and handler.
+- **Warden API** authenticates capabilities and checks resource/action permissions before retrieving credentials or starting browser execution.
+- **Management API** requires a verified Clerk session in hosted Clerk mode. The static admin API key is retained only for local development mode.
+- **Owner identity** is the verified Clerk JWT `sub` claim in Clerk mode. Local development uses the fixed `local-dev-user` owner.
+- **Database** stores agents, capabilities, permissions, encrypted credentials, and audit events. Alembic migrations define the schema.
+- **Credential vault** encrypts credentials using AES-256-GCM. Credential ID and agent ID are bound as authenticated additional data; a key-version field is stored with each credential.
+- **Browser worker** launches a Playwright browser for an operation, creates a fresh browser context, blocks service workers and applies an operation-specific request guard.
+- **Operation registry** defines each permitted operation, resource/action requirement, target origin, parameter schema, handler, and (for write operations) allowed HTTP methods and path patterns.
 - **Mock CRM** is a local demonstration application, not a production integration.
-- **Next.js dashboard** uses a server-side API proxy to add the admin key; the key is not sent directly to browser JavaScript.
+- **Next.js dashboard** uses Clerk for human sessions and a server-side API proxy that obtains the Clerk session token and forwards it to FastAPI. The browser does not supply the backend bearer token or local admin key.
 
-The dashboard exposes owner-scoped counts, recent execution activity, operation metadata, audit logs, and a capability test-run endpoint. Dashboard test runs call the same execution function as agent requests.
+The dashboard exposes owner-scoped counts, recent execution activity, operation metadata, audit logs, credentials, and a capability test-run endpoint. Dashboard test runs call the same execution function as agent requests.
 
 ## 3. Assets to Protect
 
@@ -34,22 +34,25 @@ The dashboard exposes owner-scoped counts, recent execution activity, operation 
 | Application credentials | Must not be exposed to agents, dashboard responses, logs, or unauthorized users. |
 | Master encryption key | Allows decryption of stored credentials. |
 | Capability tokens | Allow an agent to invoke operations within granted permissions. |
+| Clerk session tokens | Establish a human user's dashboard identity and owner scope. |
 | Agent and capability records | Define identity, ownership, status, expiry, and access. |
 | Permission records | Define which resource/action pairs a capability may use. |
 | Browser sessions and cookies | Provide authenticated access to protected applications. |
 | Audit events | Record authorization decisions and execution outcomes. |
-| Admin API key | Grants access to management and dashboard endpoints. |
-| Owner identity | Separates one workspace's resources and audit events from another's. |
+| Local admin API key | Grants management access only in local development mode. |
+| Owner identity | Separates one user's resources and audit events from another's. |
 
 ## 4. Trust Boundaries
 
 ### 4.1 Agent to Execution API
 
-Agents are untrusted clients. They must provide a valid capability token. Resource and action requirements come from the operation registry, not from agent-supplied fields. Request parameters are validated against the selected operation's schema.
+Agents are untrusted clients. They must provide a valid capability token. Resource and action requirements come from the operation registry, not from agent-supplied fields. Request parameters are validated against the selected operation's schema and bounded in size.
 
 ### 4.2 Dashboard to Management API
 
-Management and dashboard routes require the admin API key. The frontend proxy adds this key server-side. The current owner identity is not derived from a logged-in user; all local dashboard access resolves to the development owner. This is suitable only for the current single-user development setup.
+In Clerk mode, Next.js protects dashboard pages and the dashboard API proxy. The proxy obtains the current Clerk session token server-side and forwards it as a Bearer token. FastAPI verifies the RS256 JWT against the configured Clerk JWKS and validates issuer, expiry, not-before, optional audience, and configured authorized party. The verified subject becomes the owner ID. A browser-supplied owner ID or Authorization header is not trusted.
+
+In local mode, the dashboard proxy uses the development admin key and FastAPI resolves the fixed development owner. Local mode is not suitable for hosted multi-user use.
 
 ### 4.3 Warden to Database and Credential Vault
 
@@ -57,7 +60,7 @@ The backend reads and writes the database. Credentials are encrypted before pers
 
 ### 4.4 Browser Worker to Protected Application
 
-Each operation gets a new browser context. The request guard permits requests only to the operation's configured origin. For operations declared read-only, non-safe HTTP methods are blocked except for the login POST. Operations declared with a write action may perform writes after Warden authorizes that action.
+Each operation gets a new browser context. The request guard permits requests only to the operation's configured origin. Login POST is allowed only during the login phase and only at the configured login path. Read-only operations block non-safe methods. Write operations must explicitly declare allowed methods and a path pattern; a broad update permission alone does not permit arbitrary same-origin writes.
 
 This is an application-level guard. It is not a network-level egress firewall or a complete browser sandbox.
 
@@ -84,6 +87,7 @@ This is an application-level guard. It is not a network-level egress firewall or
 - Resource and action are defined by the operation registry.
 - Authorization occurs before credential retrieval and browser execution.
 - Denials are recorded in the audit log.
+- Execution request fields and parameter counts are bounded; unknown request fields are rejected.
 
 **Status:** Implemented for registered operations.
 
@@ -92,12 +96,13 @@ This is an application-level guard. It is not a network-level egress firewall or
 **Threat:** A dashboard user attempts to read or modify another owner's agent, capability, credential, or audit events.
 
 **Current controls:**
+- Hosted owner identity is derived from the verified Clerk subject.
 - Owned-resource lookup helpers scope agents, capabilities, and credentials by owner.
-- List and audit queries filter by owner.
+- List, dashboard metrics, activity, and audit queries filter by owner.
 - Unknown and other-owner resource IDs return the same 404 response.
 - Audit events generated during execution carry the owning agent's owner ID.
 
-**Status:** Implemented at the API/data-query layer. Production user identity and authorization are not implemented, so this is not yet multi-user authentication.
+**Status:** Authentication and API/data-query ownership checks are implemented. Continue expanding cross-tenant tests and review every management route before external beta access. This is not a claim of independent security verification.
 
 ### 5.4 Credential Exposure
 
@@ -109,16 +114,17 @@ This is an application-level guard. It is not a network-level egress firewall or
 - Credential management responses expose metadata, not plaintext secrets.
 - Execution errors log an error type rather than exception messages.
 - Agent execution responses do not include stored credentials.
+- Credential secret input is bounded and is not rendered back after storage.
 
-**Remaining risks:** Plaintext credentials necessarily exist in process memory during execution. Production logging, tracing, crash reporting, and frontend behavior still require a dedicated secrecy review.
+**Remaining risks:** Plaintext credentials necessarily exist in process memory during execution. Production logging, tracing, crash reporting, backups, and frontend behavior still require a dedicated secrecy review.
 
 ### 5.5 Master Key Compromise
 
 **Threat:** An attacker obtains the master encryption key.
 
-**Current controls:** The key is configuration-supplied and is not stored in the credential table.
+**Current controls:** The key is configuration-supplied and is not stored in the credential table. The schema records a key version.
 
-**Remaining risks:** Production secret storage, backup, recovery, rotation, access controls, and incident procedures are not implemented. A key-version field alone does not provide key rotation.
+**Remaining risks:** Production secret storage, backup, recovery, rotation, re-encryption, access controls, and incident procedures are not implemented. A key-version field alone does not provide key rotation. The beta runbook requires a secure backup and explicitly warns that losing the key makes stored credentials unrecoverable.
 
 ### 5.6 Malicious Operation Parameters
 
@@ -128,10 +134,11 @@ This is an application-level guard. It is not a network-level egress firewall or
 - Only registered operations can run.
 - Each operation has a fixed resource/action declaration.
 - Parameter names and types are checked.
-- String parameter lengths are bounded.
+- String parameter lengths, credential secret size, agent description size, and parameter count are bounded.
+- Unknown execution request fields are rejected.
 - Arbitrary browser scripts and shell commands are not accepted.
 
-**Remaining risks:** Add broader input bounds, operation timeouts, concurrency limits, and resource quotas.
+**Remaining risks:** Add request-body size limits, broader operation timeouts, concurrency limits, and resource quotas.
 
 ### 5.7 Browser Policy Bypass
 
@@ -140,12 +147,13 @@ This is an application-level guard. It is not a network-level egress firewall or
 **Current controls:**
 - Per-operation target origin.
 - Fresh browser context for each run.
-- Service workers blocked.
+- Service workers blocked and downloads disabled.
 - Requests outside the configured origin aborted.
 - Read-only operations block non-safe methods, apart from the login request.
-- A demo operation intentionally attempts a write under a read-only declaration so the block can be exercised.
+- Write operations are restricted to operation-declared methods and path patterns.
+- Page action and navigation timeouts are set.
 
-**Remaining risks:** The request guard must be tested against redirects, popups, downloads, DNS behavior, browser vulnerabilities, and alternate network paths. Container/process isolation and network-level egress restrictions are not implemented.
+**Remaining risks:** The request guard must be tested against redirects, popups, downloads, DNS behavior, browser vulnerabilities, and alternate network paths. The browser currently runs in the API service; dedicated process/container isolation, sandbox verification, concurrency/resource limits, and network-level egress restrictions are not implemented.
 
 ### 5.8 Audit Log Abuse
 
@@ -160,41 +168,44 @@ This is an application-level guard. It is not a network-level egress firewall or
 
 ### 5.9 Administrative API Abuse
 
-**Threat:** An attacker obtains or reuses the admin API key to manage agents, credentials, permissions, or capabilities.
+**Threat:** An attacker obtains or reuses a management credential to manage agents, credentials, permissions, or capabilities.
 
-**Current controls:** Management and dashboard routes fail closed when no admin key is configured and compare the supplied key using a constant-time comparison. The Next.js proxy keeps the key out of browser JavaScript.
+**Current controls:**
+- Hosted management routes require a verified Clerk session and derive the owner from the JWT subject.
+- The frontend proxy obtains the Clerk token server-side and does not trust a browser-supplied Authorization header.
+- The shared admin key is used only in local mode and does not bypass Clerk authentication in hosted mode.
+- Missing/invalid Clerk configuration fails closed.
 
-**Remaining risks:** The static shared key is a development mechanism, not user authentication. Replace it with verified user identity and per-owner authorization before multi-user hosting. Review CSRF, session handling, CORS, rate limiting, and management endpoint coverage.
+**Remaining risks:** Review all management endpoints for authorization coverage. Review CSRF/session handling, allowed origins, rate limiting, abuse protection, and production reverse-proxy headers.
 
 ## 6. Current Limitations
 
-Warden is a development prototype and must not be exposed as a public service or used with real customer credentials.
+Warden is a private beta development project and must not be opened as a public service or used with real customer credentials until the release-readiness gates below are completed.
 
 Known gaps include:
 
-- No Clerk or other production user authentication.
-- Fixed development owner identity; no real multi-tenant identity mapping.
-- Static admin API key rather than user-scoped sessions.
-- No production secrets manager, key backup/recovery, or rotation process.
-- No complete browser/container isolation or network-level egress firewall.
-- No rate limiting, quotas, or comprehensive resource limits.
+- No production deployment has been configured or smoke-tested against the user's host and domain.
+- No production secrets manager, key backup/recovery, or key rotation/re-encryption process.
+- No dedicated browser process/container isolation or network-level egress firewall.
+- No rate limiting, quotas, or comprehensive execution resource limits.
 - No tamper-evident audit storage or retention/alerting policy.
 - No comprehensive security assessment or penetration test.
-- No production deployment hardening or operational monitoring.
+- No production operational monitoring or incident response process.
+- Frontend `package-lock.json` needs regeneration after the Clerk SDK addition; CI and the current container build use `npm install` until that is refreshed.
 
 ## 7. Release-Readiness Requirements
 
 Before Warden is publicly shared as a hosted service or opened to external users:
 
-1. Implement verified user authentication and derive owner identity from the authenticated principal.
-2. Verify every management/dashboard endpoint has authentication and owner authorization.
-3. Move production secrets to an appropriate secrets manager and define key backup, rotation, and recovery.
-4. Review credential secrecy across API responses, logs, errors, traces, crash reporting, and frontend state.
-5. Add strict validation, request limits, execution timeouts, concurrency limits, and rate limiting.
-6. Strengthen browser isolation and enforce network-level egress restrictions.
-7. Add tamper-evident audit controls, retention, and monitoring.
-8. Review CORS, CSRF/session handling, deployment configuration, and database permissions.
-9. Run security-focused integration tests and an independent security review.
+1. Complete a route-by-route review of Clerk authentication and owner authorization for every management/dashboard endpoint.
+2. Move production secrets to an appropriate secrets manager and define key backup, rotation, recovery, and credential re-encryption.
+3. Review credential secrecy across API responses, logs, errors, traces, crash reporting, backups, and frontend state.
+4. Add strict request-body limits, execution timeouts, concurrency limits, quotas, and rate limiting.
+5. Strengthen browser process/container isolation and enforce network-level egress restrictions; test redirects, DNS behavior, popups, downloads, and sandboxing.
+6. Add tamper-evident audit controls, retention, alerting, and operational monitoring.
+7. Review CORS, CSRF/session handling, reverse-proxy/TLS configuration, database permissions, and backup/restore.
+8. Run security-focused integration tests with at least two independent Clerk users and an independent security review.
+9. Complete a private beta smoke test using the actual deployed domain, Clerk instance, database, and Mock CRM.
 
 ## 8. Security Design Principle
 
