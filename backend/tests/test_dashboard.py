@@ -134,3 +134,24 @@ def test_dashboard_demo_write_is_blocked_by_browser_policy(client, monkeypatch):
         and event["details"]["source"] == "dashboard"
         for event in events
     )
+
+
+def test_dashboard_metrics_and_activity_are_owner_scoped(client):
+    alice_agent, alice_capability = make_workspace(client, "alice")
+    bob_agent, bob_capability = make_workspace(client, "bob")
+
+    for capability in (alice_capability, bob_capability):
+        client.post(
+            "/executions",
+            json={"operation": "unknown.operation"},
+            headers={"Authorization": f"Bearer {capability['token']}"},
+        )
+
+    as_owner("alice")
+    stats = client.get("/stats").json()
+    activity = client.get("/activity").json()
+
+    assert stats["agents"]["total"] == 1
+    assert all(item["agent_id"] == alice_agent["id"] for item in activity)
+    assert all(item["agent_id"] != bob_agent["id"] for item in activity)
+    assert client.get("/activity", params={"agent_id": bob_agent["id"]}).json() == []
