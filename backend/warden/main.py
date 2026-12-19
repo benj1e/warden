@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from uuid import UUID, uuid4
 from datetime import datetime, timezone
 
-from sqlalchemy import select, desc, func
+from sqlalchemy import select, desc
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -22,11 +22,11 @@ from warden.schemas import (
     CredentialCreate,
     CredentialResponse,
     AuditEventResponse,
-    StatsResponse,
 )
 from warden.policies import grant_permission
 from warden.vault import CURRENT_KEY_VERSION, credential_aad, encrypt_credential
 from warden.execution import router as execution_router
+from warden.dashboard import router as dashboard_router
 from warden.admin import require_admin
 from warden.identity import get_owner_id
 from warden.ownership import (
@@ -419,95 +419,7 @@ def list_audit_events(
     return db.scalars(statement).all()
 
 
-@admin_router.get("/stats", response_model=StatsResponse)
-def dashboard_stats(
-    db: Session = Depends(get_db), owner_id: str = Depends(get_owner_id)
-):
-    agents_total = (
-        db.scalar(
-            select(func.count()).select_from(Agent).where(Agent.owner_id == owner_id)
-        )
-        or 0
-    )
-    agents_active = (
-        db.scalar(
-            select(func.count())
-            .select_from(Agent)
-            .where(Agent.owner_id == owner_id, Agent.status == "active")
-        )
-        or 0
-    )
-
-    credentials_total = (
-        db.scalar(
-            select(func.count())
-            .select_from(Credential)
-            .join(Agent, Credential.agent_id == Agent.id)
-            .where(Agent.owner_id == owner_id)
-        )
-        or 0
-    )
-
-    capabilities_active = (
-        db.scalar(
-            select(func.count())
-            .select_from(Capability)
-            .join(Agent, Capability.agent_id == Agent.id)
-            .where(
-                Agent.owner_id == owner_id,
-                Capability.revoked_at.is_(None),
-                Capability.expires_at > datetime.now(timezone.utc),
-            )
-        )
-        or 0
-    )
-
-    permissions_total = (
-        db.scalar(
-            select(func.count())
-            .select_from(Permission)
-            .join(Capability, Permission.capability_id == Capability.id)
-            .join(Agent, Capability.agent_id == Agent.id)
-            .where(Agent.owner_id == owner_id)
-        )
-        or 0
-    )
-
-    today = datetime.now(timezone.utc).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    audit_events_today = (
-        db.scalar(
-            select(func.count())
-            .select_from(AuditEvent)
-            .where(AuditEvent.owner_id == owner_id, AuditEvent.created_at >= today)
-        )
-        or 0
-    )
-    audit_events_denied_today = (
-        db.scalar(
-            select(func.count())
-            .select_from(AuditEvent)
-            .where(
-                AuditEvent.owner_id == owner_id,
-                AuditEvent.created_at >= today,
-                AuditEvent.outcome == "denied",
-            )
-        )
-        or 0
-    )
-
-    return StatsResponse(
-        agents_total=agents_total,
-        agents_active=agents_active,
-        credentials_total=credentials_total,
-        capabilities_active=capabilities_active,
-        permissions_total=permissions_total,
-        audit_events_today=audit_events_today,
-        audit_events_denied_today=audit_events_denied_today,
-    )
-
-
 # Include routers last so every route above is registered first.
 app.include_router(admin_router)
+app.include_router(dashboard_router)
 app.include_router(execution_router)
