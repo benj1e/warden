@@ -82,7 +82,10 @@ def test_clerk_identity_returns_verified_subject(monkeypatch, clerk_keys):
 
 def test_invalid_signature_is_rejected(clerk_keys):
     token = _token(clerk_keys, _claims())
-    token = token[:-2] + ("aa" if not token.endswith("aa") else "bb")
+    header_segment, payload_segment, signature_segment = token.split(".")
+    signature = base64.urlsafe_b64decode(signature_segment + "=" * (-len(signature_segment) % 4))
+    tampered_signature = bytes([signature[0] ^ 1]) + signature[1:]
+    token = f"{header_segment}.{payload_segment}.{_b64(tampered_signature)}"
     with pytest.raises(HTTPException) as error:
         verify_clerk_token(token)
     assert error.value.status_code == 401
