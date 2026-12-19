@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main", "feature/**"]
+    branches: ["main", "feature/**", "feat/**"]
   pull_request:
     branches: ["main"]
 
@@ -24,7 +24,7 @@ jobs:
       - name: Run backend tests
         run: uv run pytest backend/tests
       - name: Lint backend
-        run: uv run ruff check --select E,F backend/warden/dashboard.py backend/warden/execution.py backend/warden/operations.py backend/tests/test_dashboard.py backend/tests/test_browser.py backend/warden/identity.py backend/tests/test_identity.py
+        run: uv run ruff check --select E,F backend/warden/dashboard.py backend/warden/execution.py backend/warden/operations.py backend/tests/test_dashboard.py backend/tests/test_browser.py backend/warden/identity.py backend/tests/test_identity.py backend/warden/admin.py backend/tests/test_admin.py
 
   frontend:
     runs-on: ubuntu-latest
