@@ -104,6 +104,8 @@ The dashboard is bound to host loopback port 3000 and the API to host loopback p
 
 The API needs a publicly reachable HTTPS hostname for remote agent SDK clients. Keep the Mock CRM internal; do not publish port 8001. Configure DNS and TLS before inviting testers. The Compose file does not configure a reverse proxy, DNS, firewall, backups, or monitoring.
 
+The frontend dependency lockfile still needs a refresh after the Clerk SDK addition. The Docker build currently uses `npm install` for that reason. Before a stable production release, run `npm install` in `frontend`, commit the regenerated `package-lock.json`, and change the Docker build to `npm ci` for reproducible installs.
+
 After the reverse proxy is configured, set `CLERK_AUTHORIZED_PARTY` to the dashboard hostname and update Clerk's allowed origins/redirect URLs. Remote Python SDK clients should use the API HTTPS hostname.
 
 Useful commands:
