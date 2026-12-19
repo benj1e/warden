@@ -232,6 +232,7 @@ export default function AgentsPage() {
             Manage the AI agents registered with Warden.
           </p>
         </div>
+        </div>
 
         <Button
           onClick={() => {
