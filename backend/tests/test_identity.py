@@ -14,7 +14,7 @@ def test_clerk_identity_requires_bearer_token(monkeypatch):
     monkeypatch.setattr(settings, "auth_provider", "clerk")
 
     with pytest.raises(HTTPException) as error:
-        get_owner_id()
+        get_owner_id(None)
 
     assert error.value.status_code == 401
 
@@ -32,6 +32,6 @@ def test_unknown_identity_provider_fails_closed(monkeypatch):
     monkeypatch.setattr(settings, "auth_provider", "unknown")
 
     with pytest.raises(HTTPException) as error:
-        get_owner_id()
+        get_owner_id(None)
 
     assert error.value.status_code == 503
