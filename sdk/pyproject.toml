@@ -1,0 +1,16 @@
+[project]
+name = "warden-sdk"
+version = "0.1.0"
+description = "A small Python client for the Warden agent execution API."
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28.0"]
+
+[dependency-groups]
+dev = ["pytest>=9.0.0"]
+
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/warden_sdk"]
