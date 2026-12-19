@@ -8,6 +8,8 @@
 .envrc
 !.env.example
 !**/.env.example
+!.env.beta.example
+!**/.env.beta.example
 
 # Python environments and caches
 .venv/
