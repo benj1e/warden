@@ -1,62 +1,48 @@
-# Clerk Integration Skeleton
+# Clerk authentication
 
-**Status:** Not implemented. This document and the configuration placeholders are scaffolding only.
+Warden uses Clerk for human dashboard sessions in the hosted beta. Agent authentication remains separate: agents use short-lived, revocable Warden capability tokens.
 
-Warden currently uses a fixed development owner (`local-dev-user`) and a shared admin API key for dashboard management routes. The Python agent SDK uses capability bearer tokens; those tokens are separate from human dashboard authentication.
+## Request flow
 
-## Intended authentication flow
+1. A user signs in through the Next.js dashboard using Clerk.
+2. The Next.js server-side API proxy forwards the Clerk session JWT as a Bearer token to FastAPI.
+3. FastAPI verifies the JWT signature against the configured Clerk JWKS, then validates the issuer, expiry, not-before time, and authorized party.
+4. The verified JWT `sub` is the Warden owner ID. The API never accepts an owner ID supplied by the browser.
+5. In Clerk mode, management endpoints require this verified session. The shared `X-Admin-Key` is not accepted as a substitute.
 
-1. Clerk authenticates a human user in the Next.js dashboard.
-2. The dashboard server-side proxy obtains a Clerk session token and forwards it to Warden as a bearer token.
-3. Warden verifies the token signature using the configured Clerk JWKS, then validates issuer, expiry, not-before, and any configured audience/authorized-party constraints.
-4. Warden uses the verified token's `sub` claim as the owner ID. Never accept an owner ID supplied by a browser request.
-5. Every management and dashboard endpoint continues to scope resources by that owner ID.
-6. Agent execution remains authenticated by Warden capability tokens and does not use the human's Clerk session.
+The local development mode remains available and uses the development admin key. Do not enable local mode in a hosted deployment.
 
-## Backend skeleton
+## Backend configuration
 
-Configuration placeholders are in the root `.env.example`:
+Set these server-side environment variables:
 
-- `AUTH_PROVIDER=local`
-- `CLERK_ISSUER=`
-- `CLERK_JWKS_URL=`
-- `CLERK_AUDIENCE=`
+| Variable | Value |
+| --- | --- |
+| `AUTH_PROVIDER` | `clerk` |
+| `CLERK_ISSUER` | Exact issuer URL from the Clerk session token |
+| `CLERK_JWKS_URL` | The Clerk instance's JWKS endpoint |
+| `CLERK_AUTHORIZED_PARTY` | Exact dashboard origin, e.g. `https://warden.example.com` |
+| `CLERK_AUDIENCE` | Optional expected JWT audience; only set when the issued session token contains it |
 
-The backend identity dependency is the integration seam. The current local mode remains usable. Selecting Clerk mode should fail closed until JWT verification is implemented; do not treat a decoded but unverified JWT as identity.
+For local dashboard development, the authorized party is normally `http://localhost:3000`. For a deployed dashboard, use its exact HTTPS origin. Do not include a path or trailing slash.
 
-When implementing verification:
-- Verify the JWT signature against Clerk's trusted JWKS (including key rotation).
-- Validate `iss`, `exp`, and `nbf`; validate `aud` when configured and `azp` against an explicit allowlist where applicable.
-- Use only the verified `sub` as the stable owner identifier.
-- Reject missing, malformed, expired, or invalid tokens with 401.
-- Do not fall back to `local-dev-user` when Clerk mode is selected.
-- Cache JWKS safely and handle key rotation.
-- Keep capability-token authentication on `/executions` and `/agent/me` separate from dashboard user authentication.
+The JWKS response is cached in-process. An unknown key ID triggers one cache refresh to accommodate Clerk signing-key rotation. If Clerk is unavailable or the configuration is incomplete, authentication fails closed.
 
-## Frontend skeleton
+## Frontend configuration
 
-The frontend environment template includes Clerk publishable/secret key placeholders and sign-in/sign-up route settings. The package is intentionally not added yet, so the current frontend remains installable and CI-clean before you configure Clerk.
+The Next.js app must use Clerk's official Next.js SDK. The root layout must provide `ClerkProvider`; the Next.js 16 `src/proxy.ts` file must register `clerkMiddleware()`; dashboard routes must require a signed-in session; and the server-side Warden API proxy must obtain the session token with Clerk's server-side `auth()` helper and forward it as `Authorization: Bearer ...`.
 
-After creating a Clerk application locally:
+The browser must never receive the Warden admin key or Clerk secret key. The proxy must reject unauthenticated requests rather than falling back to a shared key.
 
-1. Install the current `@clerk/nextjs` package and commit the matching package-lock changes.
-2. Add the Clerk provider to the root layout.
-3. Add sign-in and sign-up routes.
-4. Add the Next.js 16 proxy/middleware integration using the version-appropriate Clerk API.
-5. Protect dashboard routes server-side.
-6. Update the Warden API proxy to obtain the Clerk session token server-side and forward it as `Authorization: Bearer ...`.
-7. Remove the static admin key from the browser-facing dashboard flow once backend Clerk verification is complete.
+## Security notes
 
-Do not expose `CLERK_SECRET_KEY` or any Warden admin secret to browser code.
+- The JWT verifier accepts RS256 signing keys of type RSA only.
+- Issuer, signature, expiration, optional not-before, and authorized-party checks are mandatory.
+- Audience validation is enforced when `CLERK_AUDIENCE` is configured.
+- Do not trust decoded JWT claims until signature verification succeeds.
+- Do not log bearer tokens or Clerk secret keys.
+- Clerk authentication does not replace per-resource ownership checks in Warden.
 
-## Migration and tests
+## Current implementation status
 
-Before enabling Clerk:
-- Add tests for missing, invalid, expired, wrong-issuer, wrong-audience, and valid tokens.
-- Add tests proving the verified `sub` scopes all management, dashboard, and audit queries.
-- Test that two Clerk users can create agents with identical names but cannot read or mutate each other's resources.
-- Test that a dashboard user token cannot be used as an agent capability and vice versa.
-- Remove the development admin-key bypass in production mode.
-- Confirm all management endpoints are protected, not just dashboard pages.
-
-**Important:** The presence of these placeholders does not enable authentication, protect routes, or make Warden multi-user ready.
+The FastAPI verifier and management-route authentication switch are implemented in the beta foundation branch. The Next.js SDK/provider, protected dashboard routes, and token-forwarding proxy are still to be completed. Do not deploy with `AUTH_PROVIDER=clerk` until the frontend work is merged and tested end to end.
