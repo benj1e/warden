@@ -122,6 +122,34 @@ Open [http://localhost:3000](http://localhost:3000).
 
 The dashboard test runner does not bypass agent permissions. It invokes the same execution function as a bearer-token request, and its source is recorded as `dashboard`.
 
+## Python agent SDK
+
+The SDK is a small synchronous client for agent capability tokens. It does not use the dashboard admin key or a human Clerk session.
+
+From the repository root:
+
+```bash
+cd sdk
+uv sync --dev
+uv run pytest
+```
+
+After creating an agent in the dashboard, issue a capability, grant it `crm` / `read`, and store the `mock_crm` demo credential. Copy the capability token when it is issued; it is only shown once.
+
+Run the example from the SDK directory:
+
+```bash
+export WARDEN_API_URL=http://localhost:8000
+export WARDEN_CAPABILITY_TOKEN=your_capability_token
+uv run python ../examples/demo_agent.py
+```
+
+The example demonstrates a successful customer read, a write denied by the capability's permissions, and a write attempt blocked by the browser policy.
+
+## Clerk authentication
+
+A fail-closed backend identity seam and environment placeholders are included, but Clerk authentication is **not enabled**. The dashboard still uses the development admin key. See [docs/clerk-integration.md](docs/clerk-integration.md) for the intended integration and the work still required.
+
 ## Tests and checks
 
 Backend tests:
