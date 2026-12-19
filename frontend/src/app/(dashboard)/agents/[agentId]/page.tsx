@@ -31,6 +31,14 @@ type Permission = {
   action: string
 }
 
+type OperationInfo = {
+  name: string
+  resource: string
+  action: string
+  description: string
+  params: Record<string, string>
+}
+
 const API_URL = "/api/warden"
 
 async function apiRequest<T>(
@@ -61,6 +69,7 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
   const [agent, setAgent] = useState<Agent | null>(null)
   const [capabilities, setCapabilities] = useState<Capability[]>([])
   const [permissions, setPermissions] = useState<Record<string, Permission[]>>({})
+  const [operations, setOperations] = useState<OperationInfo[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -72,7 +81,7 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
   const [action, setAction] = useState("")
   const [permissionTarget, setPermissionTarget] = useState("")
   const [operation, setOperation] = useState("crm.get_customer")
-  const [operationToken, setOperationToken] = useState("")
+  const [operationCapabilityId, setOperationCapabilityId] = useState("")
   const [operationParams, setOperationParams] = useState('{"customer_id": 1}')
   const [operationRunning, setOperationRunning] = useState(false)
   const [operationResult, setOperationResult] = useState("")
@@ -81,9 +90,10 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
     try {
       setError("")
 
-      const [agentData, capabilityData] = await Promise.all([
+      const [agentData, capabilityData, operationData] = await Promise.all([
         apiRequest<Agent>(`/agents/${agentId}`),
         apiRequest<Capability[]>(`/agents/${agentId}/capabilities`),
+        apiRequest<OperationInfo[]>("/operations"),
       ])
 
       const permissionEntries = await Promise.all(
@@ -97,6 +107,19 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
 
       setAgent(agentData)
       setCapabilities(capabilityData)
+      setOperations(operationData)
+      setOperation((current) =>
+        operationData.some((item) => item.name === current)
+          ? current
+          : operationData[0]?.name ?? ""
+      )
+      setOperationCapabilityId((current) =>
+        current && capabilityData.some((capability) => capability.id === current)
+          ? current
+          : capabilityData.find((capability) =>
+              !capability.revoked_at && new Date(capability.expires_at) > new Date()
+            )?.id ?? ""
+      )
       setPermissions(Object.fromEntries(permissionEntries))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load agent")
@@ -201,11 +224,16 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
       } catch {
         throw new Error("Operation parameters must be valid JSON")
       }
-      const result = await apiRequest<{ result: unknown }>("/executions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${operationToken.trim()}` },
-        body: JSON.stringify({ operation, params }),
-      })
+      if (!operationCapabilityId) {
+        throw new Error("Issue an active capability before running an operation")
+      }
+      const result = await apiRequest<{ result: unknown }>(
+        `/capabilities/${operationCapabilityId}/test-run`,
+        {
+          method: "POST",
+          body: JSON.stringify({ operation, params }),
+        }
+      )
       setOperationResult(JSON.stringify(result.result, null, 2))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to run operation")
@@ -293,12 +321,12 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
       )}
 
       <section className="space-y-4 rounded-xl border border-border bg-card p-5">
-        <div><h2 className="text-lg font-semibold">Run operation</h2><p className="mt-1 text-sm text-muted-foreground">Use a capability token issued to this agent.</p></div>
+        <div><h2 className="text-lg font-semibold">Test an operation</h2><p className="mt-1 text-sm text-muted-foreground">Run through the same permissions, credential vault, browser policy, and audit flow an agent uses.</p></div>
         <form onSubmit={runOperation} className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-2"><label htmlFor="operation" className="text-sm font-medium">Operation</label><select id="operation" value={operation} onChange={(event) => setOperation(event.target.value)} className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm"><option value="crm.get_customer">crm.get_customer</option><option value="crm.update_customer_email">crm.update_customer_email</option></select></div>
-          <div className="space-y-2"><label htmlFor="operation-token" className="text-sm font-medium">Capability token</label><input id="operation-token" value={operationToken} onChange={(event) => setOperationToken(event.target.value)} required className="h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-xs" /></div>
-          <div className="space-y-2 md:col-span-2"><label htmlFor="operation-params" className="text-sm font-medium">Parameters JSON</label><textarea id="operation-params" value={operationParams} onChange={(event) => setOperationParams(event.target.value)} rows={3} className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs" /></div>
-          <button type="submit" disabled={operationRunning || !operationToken.trim()} className="w-fit rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">{operationRunning ? "Running..." : "Run operation"}</button>
+          <div className="space-y-2"><label htmlFor="operation" className="text-sm font-medium">Operation</label><select id="operation" value={operation} onChange={(event) => setOperation(event.target.value)} className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm">{operations.map((item) => <option key={item.name} value={item.name}>{item.name} · {item.action}</option>)}</select></div>
+          <div className="space-y-2"><label htmlFor="operation-capability" className="text-sm font-medium">Capability</label><select id="operation-capability" value={operationCapabilityId} onChange={(event) => setOperationCapabilityId(event.target.value)} required className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm"><option value="">Select an active capability</option>{capabilities.filter((capability) => !capability.revoked_at && new Date(capability.expires_at) > new Date()).map((capability) => <option key={capability.id} value={capability.id}>{capability.id.slice(0, 8)} · expires {new Date(capability.expires_at).toLocaleString()}</option>)}</select></div>
+          <div className="space-y-2 md:col-span-2"><label htmlFor="operation-params" className="text-sm font-medium">Parameters JSON</label><p className="text-xs text-muted-foreground">{operations.find((item) => item.name === operation)?.description ?? "Select an operation from the registry."}</p><textarea id="operation-params" value={operationParams} onChange={(event) => setOperationParams(event.target.value)} rows={3} className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs" /></div>
+          <button type="submit" disabled={operationRunning || !operationCapabilityId} className="w-fit rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">{operationRunning ? "Running..." : "Run operation"}</button>
         </form>
         {operationResult && <pre className="overflow-x-auto rounded-lg bg-muted p-4 text-xs">{operationResult}</pre>}
       </section>
@@ -507,7 +535,7 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
                           <input
                             value={resource}
                             onChange={(event) => setResource(event.target.value)}
-                            placeholder="e.g. crm.contacts"
+                            placeholder="e.g. crm"
                             maxLength={100}
                             required
                             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
@@ -521,7 +549,7 @@ function AgentDetailsContent({ agentId }: { agentId: string }) {
                           <input
                             value={action}
                             onChange={(event) => setAction(event.target.value)}
-                            placeholder="e.g. read"
+                            placeholder="read or update"
                             maxLength={100}
                             required
                             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"

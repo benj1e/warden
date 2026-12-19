@@ -20,7 +20,6 @@ const navigation = [
   { title: "Overview", url: "/", icon: "overview" },
   { title: "Agents", url: "/agents", icon: "agents" },
   { title: "Credentials", url: "/credentials", icon: "credentials" },
-  { title: "Permissions", url: "/permissions", icon: "permissions" },
   { title: "Audit logs", url: "/audit-logs", icon: "audit" },
 ] as const;
 

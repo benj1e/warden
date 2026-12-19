@@ -11,7 +11,7 @@ from warden.audit import record_audit_event
 from warden.auth import get_current_capability
 from warden.browser import LoginFailed, PolicyViolation, run_operation
 from warden.database import get_db
-from warden.models import Capability, Credential
+from warden.models import Agent, Capability, Credential
 from warden.operations import REGISTRY, RecordNotFound, validate_params
 from warden.policies import has_permission
 from warden.vault import credential_aad, decrypt_credential
@@ -58,10 +58,26 @@ def create_execution(
     capability: Capability = Depends(get_current_capability),
     db: Session = Depends(get_db),
 ):
-    # Copy these now: db.commit() expires ORM objects.
-    agent_id = capability.agent_id
-    capability_id = capability.id
+    return perform_execution(
+        db,
+        agent_id=capability.agent_id,
+        capability_id=capability.id,
+        request=request,
+        source="agent",
+    )
+
+
+def perform_execution(
+    db: Session,
+    *,
+    agent_id: UUID,
+    capability_id: UUID,
+    request: ExecutionRequest,
+    source: str,
+) -> ExecutionResponse:
+    """The whole gateway flow. `source` is "agent" or "dashboard" and is audited."""
     execution_id = uuid4()
+    owner_id = db.scalar(select(Agent.owner_id).where(Agent.id == agent_id))
 
     def log(event_type, outcome, reason, op=None, details=None):
         record_audit_event(
@@ -71,10 +87,11 @@ def create_execution(
             agent_id=agent_id,
             capability_id=capability_id,
             execution_id=execution_id,
+            owner_id=owner_id,
             resource=op.resource if op else None,
             action=op.action if op else None,
             reason=reason,
-            details=details,
+            details={**(details or {}), "source": source},
         )
         db.commit()
 
@@ -148,7 +165,11 @@ def create_execution(
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Operation blocked by policy")
     except RecordNotFound:
         log(
-            "execution", "failed", "Target record not found", op, {"operation": op.name}
+            "execution",
+            "failed",
+            "Target record not found",
+            op,
+            {"operation": op.name},
         )
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
     except LoginFailed:

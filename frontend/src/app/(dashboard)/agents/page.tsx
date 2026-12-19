@@ -348,7 +348,7 @@ export default function AgentsPage() {
                     id="permission-resource"
                     value={resource}
                     onChange={(event) => setResource(event.target.value)}
-                    placeholder="e.g. crm.contacts"
+                    placeholder="e.g. crm"
                     required
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                   />
@@ -359,7 +359,7 @@ export default function AgentsPage() {
                     id="permission-action"
                     value={action}
                     onChange={(event) => setAction(event.target.value)}
-                    placeholder="e.g. read"
+                    placeholder="read or update"
                     required
                     className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                   />

@@ -20,6 +20,7 @@ class Operation:
     login_path: str
     params_schema: dict[str, type]
     handler: Callable[[Page, dict[str, Any]], dict[str, Any]]
+    description: str = ""
 
 
 def validate_params(op: Operation, params: dict[str, Any]) -> None:
@@ -71,6 +72,7 @@ REGISTRY: dict[str, Operation] = {
             login_path="/login",
             params_schema={"customer_id": int},
             handler=get_customer,
+            description="Read a customer record from the CRM.",
         ),
         Operation(
             name="crm.update_customer_email",
@@ -81,6 +83,18 @@ REGISTRY: dict[str, Operation] = {
             login_path="/login",
             params_schema={"customer_id": int, "email": str},
             handler=update_customer_email,
+            description="Update a customer's email address in the CRM.",
+        ),
+        Operation(
+            name="crm.demo_blocked_write",
+            resource="crm",
+            action="read",
+            provider="mock_crm",
+            origin=CRM_ORIGIN,
+            login_path="/login",
+            params_schema={"customer_id": int, "email": str},
+            handler=update_customer_email,
+            description="Demonstrates a write attempt blocked by the browser policy.",
         ),
     ]
 }

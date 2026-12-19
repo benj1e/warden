@@ -1,206 +1,203 @@
-
 # Warden Threat Model
 
-**Version:** 0.1  
-**Status:** Initial development  
-**Last Updated:** December 15, 2026
+**Version:** 0.2  
+**Status:** Development prototype — not production-ready  
+**Last Updated:** December 19, 2026
 
 ## 1. Overview
 
-Warden is an AI agent security and access gateway designed to control how AI agents interact with external applications.
+Warden is an access-control gateway between AI agents and the applications they use. Agents request named operations; Warden authenticates the agent, checks the capability's permissions, retrieves the required credential, and runs a predefined operation through a controlled browser session.
 
-Agents may request operations on behalf of users, but they should never receive unrestricted access to application credentials or execution environments.
+The key security boundary is that agents do not receive application passwords, browser cookies, or unrestricted browser access.
 
-Warden acts as the enforcement layer between agents and protected applications. It authenticates agents, evaluates permissions, manages credentials, and eventually executes approved operations through controlled browser sessions.
+This document describes the implementation currently in the repository. It is not a security certification or a substitute for a deployment-specific assessment.
 
-This document identifies the assets, trust boundaries, potential threats, and security controls relevant to the current implementation.
+## 2. Current Architecture
 
-## 2. System Architecture
+- **Agent clients** call the execution API with opaque bearer capability tokens.
+- **Warden API** authenticates capabilities and checks resource/action permissions.
+- **Management API** creates agents, capabilities, permissions, and credentials. Management routes require the configured admin API key.
+- **Owner identity** scopes management resources and audit events. The current identity provider is a fixed development owner, `local-dev-user`; user login and tenant identity are not implemented.
+- **Database** stores agents, capabilities, permissions, encrypted credentials, and audit events.
+- **Credential vault** encrypts credentials using AES-256-GCM. Credential ID and agent ID are bound as authenticated additional data; the key version is stored with each credential.
+- **Browser worker** launches a Playwright browser for an operation, creates a fresh browser context, blocks service workers, and applies a request guard.
+- **Operation registry** defines the permitted operations, their resource/action requirements, target origin, parameters, and handler.
+- **Mock CRM** is a local demonstration application, not a production integration.
+- **Next.js dashboard** uses a server-side API proxy to add the admin key; the key is not sent directly to browser JavaScript.
 
-The intended architecture consists of:
-
-- **AI Agents:** External clients requesting operations.
-- **Warden API:** Authenticates agents and enforces authorization policies.
-- **PostgreSQL:** Stores agents, capabilities, permissions, and encrypted credentials.
-- **Credential Vault:** Encrypts and decrypts application credentials.
-- **Browser Worker:** Executes predefined operations against protected applications.
-- **Protected Applications:** External services accessed through Warden.
-
-The current implementation includes the backend foundation, database models, credential encryption, token authentication, and permission checks. Browser execution and the developer dashboard are planned components.
+The dashboard exposes owner-scoped counts, recent execution activity, operation metadata, audit logs, and a capability test-run endpoint. Dashboard test runs call the same execution function as agent requests.
 
 ## 3. Assets to Protect
 
-| Asset | Description |
+| Asset | Security concern |
 |---|---|
-| Application credentials | Passwords and other secrets used to access external applications. |
-| Master encryption key | Key used to encrypt and decrypt stored credentials. |
-| Agent API tokens | Secrets used to authenticate agents. |
-| Agent identities | Records identifying registered agents. |
-| Capabilities | Access grants associated with agents. |
-| Permissions | Resource and action restrictions assigned to capabilities. |
-| Audit records | Records of agent activity and security decisions. |
-
-The master encryption key and plaintext application credentials are particularly sensitive.
+| Application credentials | Must not be exposed to agents, dashboard responses, logs, or unauthorized users. |
+| Master encryption key | Allows decryption of stored credentials. |
+| Capability tokens | Allow an agent to invoke operations within granted permissions. |
+| Agent and capability records | Define identity, ownership, status, expiry, and access. |
+| Permission records | Define which resource/action pairs a capability may use. |
+| Browser sessions and cookies | Provide authenticated access to protected applications. |
+| Audit events | Record authorization decisions and execution outcomes. |
+| Admin API key | Grants access to management and dashboard endpoints. |
+| Owner identity | Separates one workspace's resources and audit events from another's. |
 
 ## 4. Trust Boundaries
 
-### 4.1 Agent to Warden API
+### 4.1 Agent to Execution API
 
-Agents are external and must be treated as untrusted clients.
+Agents are untrusted clients. They must provide a valid capability token. Resource and action requirements come from the operation registry, not from agent-supplied fields. Request parameters are validated against the selected operation's schema.
 
-All protected requests must be authenticated and authorized. Agent-supplied resource names, actions, and parameters must not be trusted without validation.
+### 4.2 Dashboard to Management API
 
-### 4.2 Warden API to Database
+Management and dashboard routes require the admin API key. The frontend proxy adds this key server-side. The current owner identity is not derived from a logged-in user; all local dashboard access resolves to the development owner. This is suitable only for the current single-user development setup.
 
-The API communicates with PostgreSQL to retrieve identities, capabilities, permissions, and credentials.
+### 4.3 Warden to Database and Credential Vault
 
-Database access must be restricted to the application and authorized administrators.
+The backend reads and writes the database. Credentials are encrypted before persistence and decrypted only when an operation needs them. The master key is supplied through configuration and must remain outside source control and the database.
 
-### 4.3 Warden to Protected Applications
+### 4.4 Browser Worker to Protected Application
 
-Warden will eventually interact with external applications through an isolated execution environment.
+Each operation gets a new browser context. The request guard permits requests only to the operation's configured origin. For operations declared read-only, non-safe HTTP methods are blocked except for the login POST. Operations declared with a write action may perform writes after Warden authorizes that action.
 
-Agents must not receive direct access to browser sessions, application passwords, cookies, or session storage.
+This is an application-level guard. It is not a network-level egress firewall or a complete browser sandbox.
 
-### 4.4 Administrative Environment
-
-The Warden administrator controls deployment configuration and the master encryption key.
-
-The key must never be exposed through agent-facing endpoints or committed to source control.
-
-## 5. Threats and Mitigations
+## 5. Threats and Current Mitigations
 
 ### 5.1 Unauthorized Agent Access
 
-**Threat:** An unauthorized client attempts to access Warden resources.
+**Threat:** An unauthenticated client or a client with an invalid, expired, or revoked token attempts to invoke an operation.
 
-**Mitigation:**
-- Require bearer-token authentication for protected endpoints.
-- Generate cryptographically random API tokens.
-- Store SHA-256 hashes rather than plaintext tokens.
-- Reject invalid, expired, or revoked capabilities.
-- Reject requests from inactive agents.
+**Current controls:**
+- Opaque random capability tokens.
+- SHA-256 token hashes stored instead of plaintext tokens.
+- Expiry and revocation checks.
+- Inactive-agent checks.
 
-**Implementation status:** Basic authentication implemented.
+**Status:** Implemented; continue testing lifecycle edge cases and token handling.
 
 ### 5.2 Privilege Escalation
 
-**Threat:** An authenticated agent attempts to perform an operation outside its granted permissions.
+**Threat:** An agent attempts an operation outside its granted resource/action permissions.
 
-**Mitigation:**
-- Associate permissions with individual capabilities.
-- Check resource and action permissions before protected operations.
-- Deny requests when the required permission is absent.
-- Avoid trusting permissions supplied by agents.
+**Current controls:**
+- Permissions belong to individual capabilities.
+- Resource and action are defined by the operation registry.
+- Authorization occurs before credential retrieval and browser execution.
+- Denials are recorded in the audit log.
 
-**Implementation status:** Basic authorization implemented.
+**Status:** Implemented for registered operations.
 
-### 5.3 Credential Exposure
+### 5.3 Cross-Workspace Access
 
-**Threat:** Application credentials are exposed through database compromise, logs, API responses, or unauthorized access.
+**Threat:** A dashboard user attempts to read or modify another owner's agent, capability, credential, or audit events.
 
-**Mitigation:**
-- Encrypt credentials using AES-256-GCM.
-- Keep the master encryption key outside the database.
-- Never return plaintext credentials to agents.
-- Avoid logging secrets or sensitive authentication data.
+**Current controls:**
+- Owned-resource lookup helpers scope agents, capabilities, and credentials by owner.
+- List and audit queries filter by owner.
+- Unknown and other-owner resource IDs return the same 404 response.
+- Audit events generated during execution carry the owning agent's owner ID.
 
-**Implementation status:** Encryption and decryption functions implemented; credential management and API protections remain to be integrated.
+**Status:** Implemented at the API/data-query layer. Production user identity and authorization are not implemented, so this is not yet multi-user authentication.
 
-### 5.4 Master Key Compromise
+### 5.4 Credential Exposure
 
-**Threat:** An attacker obtains the master encryption key and gains the ability to decrypt stored credentials.
+**Threat:** Application credentials leak through API responses, logs, errors, or unauthorized database access.
 
-**Mitigation:**
-- Keep the key outside the database.
-- Exclude environment files from source control.
-- Restrict access to deployment secrets.
-- Use a secrets manager in hosted deployments.
+**Current controls:**
+- AES-256-GCM encryption at rest.
+- Credential ID and agent ID are bound as authenticated additional data.
+- Credential management responses expose metadata, not plaintext secrets.
+- Execution errors log an error type rather than exception messages.
+- Agent execution responses do not include stored credentials.
 
-**Implementation status:** Environment-based key configuration implemented. Production key management remains future work.
+**Remaining risks:** Plaintext credentials necessarily exist in process memory during execution. Production logging, tracing, crash reporting, and frontend behavior still require a dedicated secrecy review.
 
-### 5.5 Token Theft
+### 5.5 Master Key Compromise
 
-**Threat:** An attacker obtains an agent's API token and impersonates that agent.
+**Threat:** An attacker obtains the master encryption key.
 
-**Mitigation:**
-- Generate tokens using a cryptographically secure random generator.
-- Store only token hashes.
-- Support expiry and revocation.
-- Enforce permissions associated with the compromised capability.
+**Current controls:** The key is configuration-supplied and is not stored in the credential table.
 
-**Implementation status:** Token generation, hashing, expiry, and revocation checks implemented.
+**Remaining risks:** Production secret storage, backup, recovery, rotation, access controls, and incident procedures are not implemented. A key-version field alone does not provide key rotation.
 
-### 5.6 Malicious Agent Requests
+### 5.6 Malicious Operation Parameters
 
-**Threat:** An agent submits malicious parameters, attempts unauthorized operations, or manipulates execution behavior.
+**Threat:** An agent submits unexpected parameters or attempts to invoke an arbitrary operation.
 
-**Mitigation:**
-- Validate incoming request data.
-- Restrict operations to predefined, allowlisted actions.
-- Avoid arbitrary agent-supplied browser scripts or shell commands.
-- Enforce authorization before execution.
+**Current controls:**
+- Only registered operations can run.
+- Each operation has a fixed resource/action declaration.
+- Parameter names and types are checked.
+- String parameter lengths are bounded.
+- Arbitrary browser scripts and shell commands are not accepted.
 
-**Implementation status:** Execution restrictions are planned.
+**Remaining risks:** Add broader input bounds, operation timeouts, concurrency limits, and resource quotas.
 
-### 5.7 Browser Session Compromise
+### 5.7 Browser Policy Bypass
 
-**Threat:** An agent or malicious website attempts to access another agent's browser session or application credentials.
+**Threat:** An operation or page attempts to contact an unapproved origin or perform a write that its declared policy does not allow.
 
-**Mitigation:**
-- Use isolated browser contexts.
-- Avoid exposing browser control to agents.
-- Restrict browser navigation to approved application origins.
-- Avoid sharing cookies and session storage between executions.
+**Current controls:**
+- Per-operation target origin.
+- Fresh browser context for each run.
+- Service workers blocked.
+- Requests outside the configured origin aborted.
+- Read-only operations block non-safe methods, apart from the login request.
+- A demo operation intentionally attempts a write under a read-only declaration so the block can be exercised.
 
-**Implementation status:** Browser execution and isolation are planned.
+**Remaining risks:** The request guard must be tested against redirects, popups, downloads, DNS behavior, browser vulnerabilities, and alternate network paths. Container/process isolation and network-level egress restrictions are not implemented.
 
-## 6. Security Assumptions
+### 5.8 Audit Log Abuse
 
-The current design assumes:
+**Threat:** A malicious actor attempts to hide, alter, or access audit records.
 
-- The Warden server and its runtime environment are trusted.
-- The administrator protects deployment secrets.
-- PostgreSQL access is restricted.
-- Agents are potentially untrusted, even after authentication.
-- Protected applications and their websites may contain malicious or manipulated content.
-- The underlying host operating system and infrastructure are not compromised.
+**Current controls:**
+- Authorization and execution outcomes are recorded.
+- Events include owner scope when generated for an owned agent.
+- Dashboard and audit queries are owner-scoped.
 
-A compromise of the Warden host may expose application credentials and other sensitive information.
+**Remaining risks:** The database is still able to alter or delete records. Tamper-evident storage, retention policy, alerting, and append-only controls are not implemented. Some non-agent events may have no owner ID.
 
-## 7. Known Limitations
+### 5.9 Administrative API Abuse
 
-Warden is currently a development prototype and is not production-ready.
+**Threat:** An attacker obtains or reuses the admin API key to manage agents, credentials, permissions, or capabilities.
 
-Known limitations include:
+**Current controls:** Management and dashboard routes fail closed when no admin key is configured and compare the supplied key using a constant-time comparison. The Next.js proxy keeps the key out of browser JavaScript.
 
-- No production-grade secrets manager or key rotation.
-- No completed browser execution isolation.
-- No complete audit logging implementation.
-- No administrative dashboard.
-- No comprehensive rate limiting or abuse prevention.
-- No formal security assessment or penetration testing.
-- No production deployment hardening.
+**Remaining risks:** The static shared key is a development mechanism, not user authentication. Replace it with verified user identity and per-owner authorization before multi-user hosting. Review CSRF, session handling, CORS, rate limiting, and management endpoint coverage.
 
-These limitations must be addressed before production use.
+## 6. Current Limitations
 
-## 8. Future Security Improvements
+Warden is a development prototype and must not be exposed as a public service or used with real customer credentials.
 
-Potential improvements include:
+Known gaps include:
 
-- Master key rotation and version management.
-- Integration with cloud secrets managers or KMS.
-- Rate limiting and abuse detection.
-- Comprehensive audit trails.
-- Approval workflows for sensitive operations.
-- Stronger browser isolation and network restrictions.
-- Security testing and penetration testing.
-- Administrative access controls.
+- No Clerk or other production user authentication.
+- Fixed development owner identity; no real multi-tenant identity mapping.
+- Static admin API key rather than user-scoped sessions.
+- No production secrets manager, key backup/recovery, or rotation process.
+- No complete browser/container isolation or network-level egress firewall.
+- No rate limiting, quotas, or comprehensive resource limits.
+- No tamper-evident audit storage or retention/alerting policy.
+- No comprehensive security assessment or penetration test.
+- No production deployment hardening or operational monitoring.
 
-## 9. Security Design Principle
+## 7. Release-Readiness Requirements
 
-Warden follows a fundamental principle:
+Before Warden is publicly shared as a hosted service or opened to external users:
+
+1. Implement verified user authentication and derive owner identity from the authenticated principal.
+2. Verify every management/dashboard endpoint has authentication and owner authorization.
+3. Move production secrets to an appropriate secrets manager and define key backup, rotation, and recovery.
+4. Review credential secrecy across API responses, logs, errors, traces, crash reporting, and frontend state.
+5. Add strict validation, request limits, execution timeouts, concurrency limits, and rate limiting.
+6. Strengthen browser isolation and enforce network-level egress restrictions.
+7. Add tamper-evident audit controls, retention, and monitoring.
+8. Review CORS, CSRF/session handling, deployment configuration, and database permissions.
+9. Run security-focused integration tests and an independent security review.
+
+## 8. Security Design Principle
 
 **Agents decide what they want to accomplish. Warden decides whether they are allowed to do it and controls how it happens.**
 
-Agents should receive only the access necessary to perform their assigned tasks. Credentials and execution privileges remain under Warden's control.
+Agents should receive only the access necessary for their assigned tasks. Credentials and execution privileges remain under Warden's control.
