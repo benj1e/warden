@@ -3,7 +3,9 @@ from typing import Any, Callable
 
 from playwright.sync_api import Page
 
-CRM_ORIGIN = "http://localhost:8001"
+from warden.config import settings
+
+CRM_ORIGIN = settings.mock_crm_origin.rstrip("/")
 
 
 class RecordNotFound(Exception):
