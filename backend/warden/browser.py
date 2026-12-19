@@ -1,3 +1,4 @@
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -33,7 +34,12 @@ def _make_guard(op: Operation, state: dict[str, bool], violations: list[str]):
                 and request.method == "POST"
                 and parsed.path == op.login_path
             )
-            is_permitted_write = op.action != "read"
+            is_permitted_write = (
+                op.action != "read"
+                and request.method in op.write_methods
+                and op.write_path_pattern is not None
+                and re.fullmatch(op.write_path_pattern, parsed.path) is not None
+            )
 
             if not (is_login or is_permitted_write):
                 violations.append(f"blocked {request.method} {parsed.path}")
@@ -78,6 +84,7 @@ def run_operation(
 
             page = context.new_page()
             page.set_default_timeout(10_000)
+            page.set_default_navigation_timeout(10_000)
 
             _login(page, op, username, password)
             state["logging_in"] = False
