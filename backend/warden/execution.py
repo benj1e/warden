@@ -164,7 +164,13 @@ def perform_execution(
         )
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Operation blocked by policy")
     except RecordNotFound:
-        log("execution", "failed", "Target record not found", op, {"operation": op.name})
+        log(
+            "execution",
+            "failed",
+            "Target record not found",
+            op,
+            {"operation": op.name},
+        )
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Record not found")
     except LoginFailed:
         log(
