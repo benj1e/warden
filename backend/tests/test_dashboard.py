@@ -1,11 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-import pytest
-from fastapi import HTTPException
-
 from warden.identity import get_owner_id
 from warden.main import app
-from warden.models import AuditEvent
 
 
 def as_owner(owner_id):
@@ -92,3 +88,32 @@ def test_dashboard_test_run_rejects_another_owners_capability(client):
         json={"operation": "crm.get_customer", "params": {"customer_id": 1}},
     )
     assert response.status_code == 404
+
+
+
+def test_dashboard_demo_write_is_blocked_by_browser_policy(client, monkeypatch):
+    from warden.browser import PolicyViolation
+    import warden.execution as execution
+
+    _, capability = make_workspace(client)
+    called = []
+
+    def block_write(*args, **kwargs):
+        called.append(True)
+        raise PolicyViolation("blocked POST /customers/1/email")
+
+    monkeypatch.setattr(execution, "run_operation", block_write)
+    response = client.post(
+        f"/capabilities/{capability['id']}/test-run",
+        json={"operation": "crm.demo_blocked_write", "params": {"customer_id": 1, "email": "changed@example.com"}},
+    )
+
+    assert response.status_code == 403
+    assert called
+    events = client.get("/audit-events").json()
+    assert any(
+        event["outcome"] == "blocked"
+        and event["details"]["operation"] == "crm.demo_blocked_write"
+        and event["details"]["source"] == "dashboard"
+        for event in events
+    )
