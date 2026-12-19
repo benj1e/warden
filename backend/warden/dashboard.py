@@ -107,7 +107,11 @@ def get_stats(
         return count(
             select(func.count())
             .select_from(AuditEvent)
-            .where(*recent, AuditEvent.event_type == event_type, AuditEvent.outcome == outcome)
+            .where(
+                *recent,
+                AuditEvent.event_type == event_type,
+                AuditEvent.outcome == outcome,
+            )
         )
 
     executions_total = count(
@@ -147,8 +151,9 @@ def list_activity(
         statement = statement.where(AuditEvent.agent_id == agent_id)
 
     # Newest first, so the first event seen per execution is how it ended.
-    statement = statement.order_by(desc(AuditEvent.created_at), desc(AuditEvent.id)).limit(
-        limit * 6
+    statement = (
+        statement.order_by(desc(AuditEvent.created_at), desc(AuditEvent.id))
+        .limit(limit * 6)
     )
 
     final_events: dict[UUID, AuditEvent] = {}
