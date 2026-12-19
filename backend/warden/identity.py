@@ -44,7 +44,9 @@ def _get_jwks(jwks_url: str) -> dict:
     return data
 
 
-def _unauthorized(detail: str = "Invalid or expired authentication token") -> HTTPException:
+def _unauthorized(
+    detail: str = "Invalid or expired authentication token",
+) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail=detail,
