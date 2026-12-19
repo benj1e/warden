@@ -1,5 +1,5 @@
-
 import type { Metadata } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Instrument_Sans, IBM_Plex_Mono } from "next/font/google";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -37,7 +37,9 @@ export default function RootLayout({
       className={`${instrumentSans.variable} ${ibmPlexMono.variable} dark`}
     >
       <body className="min-h-screen bg-background font-sans antialiased">
-        <TooltipProvider>{children}</TooltipProvider>
+        <ClerkProvider>
+          <TooltipProvider>{children}</TooltipProvider>
+        </ClerkProvider>
       </body>
     </html>
   );
