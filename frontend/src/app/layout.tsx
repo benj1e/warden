@@ -41,7 +41,7 @@ export default function RootLayout({
             {children}
           </ClerkProvider>
         ) : (
-          <TooltipProvider>{children}</TooltipProvider>
+          {children}
         )}
       </body>
     </html>
