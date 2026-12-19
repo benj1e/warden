@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 class AgentCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=1000)
 
     @field_validator("name")
     @classmethod
@@ -20,7 +20,7 @@ class AgentCreate(BaseModel):
 
 class AgentUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
-    description: str | None = None
+    description: str | None = Field(default=None, max_length=1000)
     status: Literal["active", "inactive"] | None = None
 
     @field_validator("name")
@@ -94,7 +94,15 @@ class PermissionResponse(BaseModel):
 
 class CredentialCreate(BaseModel):
     provider: str = Field(min_length=1, max_length=100)
-    secret: str = Field(min_length=1)
+    secret: str = Field(min_length=1, max_length=16_384)
+
+    @field_validator("provider")
+    @classmethod
+    def validate_provider(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Credential provider cannot be empty")
+        return value
 
 
 class CredentialResponse(BaseModel):
